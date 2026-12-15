@@ -1,0 +1,12 @@
+/out/
+/work/
+/tests/vm/
+*.iso
+*.qcow2
+*.img
+*.fd
+*.key
+*.pem
+id_*
+/tests/keys/
+__pycache__/

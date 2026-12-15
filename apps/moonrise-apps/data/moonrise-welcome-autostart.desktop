@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Comment=First-login setup for MoonriseOS (shows once)
+Exec=moonrise-welcome --first-run
+Icon=moonrise
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=2

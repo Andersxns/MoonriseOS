@@ -1,0 +1,116 @@
+#!/usr/bin/python3 -I
+"""Shown by moonrise-installer before the installer starts, only when a disk
+holds Windows (an NTFS or BitLocker partition). Brief section 7: warn about
+BitLocker before touching a Windows disk and tell the user to save the
+recovery key. Also explains the manual steps to keep Windows, because
+Calamares' "Install alongside" refuses Windows' small EFI partition and cannot
+make a second one.
+
+Exit 0: go on to the installer. Exit 1: the user closed or cancelled.
+Exit 0 without a window when there is no Windows, or when GTK is missing."""
+import json
+import subprocess
+import sys
+
+
+def windows_partitions():
+    try:
+        out = subprocess.run(["lsblk", "-J", "-o", "NAME,FSTYPE,SIZE,LABEL"], capture_output=True,
+                             text=True, timeout=20, check=True).stdout
+        data = json.loads(out)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return [], []
+    ntfs, locked = [], []
+
+    def walk(devs):
+        for d in devs or []:
+            fs = (d.get("fstype") or "").lower()
+            name = "/dev/" + d.get("name", "?")
+            if fs == "ntfs":
+                ntfs.append(name)
+            elif fs == "bitlocker":
+                locked.append(name)
+            walk(d.get("children"))
+    walk(data.get("blockdevices"))
+    return ntfs, locked
+
+
+INTRO = ("Moonrise can be installed next to Windows. Read this first: changing "
+         "the disk can make Windows ask for its BitLocker recovery key when it "
+         "next starts.")
+KEY = ("1. In Windows, save your BitLocker recovery key somewhere off this "
+       "computer: Settings → Privacy & security → Device encryption, or your "
+       "Microsoft account at aka.ms/myrecoverykey. If BitLocker is on and you "
+       "cannot find the key, stop here.")
+LOCKED = ("A Windows partition here is encrypted with BitLocker ({parts}). The "
+          "installer cannot shrink it. Turn BitLocker off in Windows first, or "
+          "install Moonrise on another disk.")
+STEPS = ("2. To keep Windows, choose Manual partitioning on the disk page:\n"
+         "   • Edit the big Windows (NTFS) partition and make it smaller.\n"
+         "   • In the free space, create a 4096 MiB FAT32 partition, mount point "
+         "/boot, flag boot.\n"
+         "   • Create a Btrfs partition with mount point / in the rest.\n"
+         "Leave Windows' own small EFI partition alone. \"Install alongside\" "
+         "cannot be used: it would reuse that partition, which is too small.")
+
+
+def main():
+    ntfs, locked = windows_partitions()
+    if not ntfs and not locked:
+        return 0
+    try:
+        import gi
+        gi.require_version("Gtk", "4.0")
+        gi.require_version("Adw", "1")
+        from gi.repository import Adw, Gtk
+    except (ImportError, ValueError):
+        return 0
+
+    result = {"code": 1}
+
+    def on_activate(app):
+        win = Adw.ApplicationWindow(application=app, title="Before You Install",
+                                    default_width=620, default_height=560)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                      margin_top=24, margin_bottom=24, margin_start=28, margin_end=28)
+        title = Gtk.Label(label="This computer has Windows", xalign=0, wrap=True)
+        title.add_css_class("title-1")
+        box.append(title)
+        texts = [INTRO]
+        if locked:
+            texts.append(LOCKED.format(parts=", ".join(locked)))
+        texts += [KEY, STEPS]
+        for t in texts:
+            lbl = Gtk.Label(label=t, xalign=0, wrap=True)
+            box.append(lbl)
+        tick = Gtk.CheckButton(label="I have my BitLocker recovery key, or BitLocker is not used")
+        box.append(tick)
+        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.END, vexpand=True)
+        cancel = Gtk.Button(label="Cancel")
+        go = Gtk.Button(label="Continue to the Installer", sensitive=False)
+        go.add_css_class("suggested-action")
+        tick.connect("toggled", lambda b: go.set_sensitive(b.get_active()))
+
+        def done(_b, code):
+            result["code"] = code
+            win.close()
+        cancel.connect("clicked", done, 1)
+        go.connect("clicked", done, 0)
+        buttons.append(cancel)
+        buttons.append(go)
+        box.append(buttons)
+        tb = Adw.ToolbarView()
+        tb.add_top_bar(Adw.HeaderBar())
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=box)
+        tb.set_content(scroller)
+        win.set_content(tb)
+        win.present()
+
+    app = Adw.Application(application_id="org.moonrise.WindowsNotice")
+    app.connect("activate", on_activate)
+    app.run([sys.argv[0]])
+    return result["code"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

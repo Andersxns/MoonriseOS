@@ -1,0 +1,5 @@
+# Build-time pins: exact, signed packages from the official Arch Linux Archive,
+# served to the ISO build through the local [moonrise-local] repository, which
+# exists ONLY in iso/pacman.conf at build time (never in the image).
+# Format: URL  # reason. Remove a pin as soon as upstream is consistent again.
+https://archive.archlinux.org/packages/k/kpmcore/kpmcore-26.08.3-1-x86_64.pkg.tar.zst  # cachyos-calamares 3.4.2-10 links libkpmcore.so.13; Arch moved to kpmcore 26.12 (so.14) on ~2026-12-11 before CachyOS rebuilt. Live image only: the installer removes Calamares and kpmcore.

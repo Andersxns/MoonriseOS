@@ -1,0 +1,8 @@
+# mkinitcpio preset for 'linux-cachyos' on the Moonrise live image.
+# Live-only: the installer replaces it with the normal preset.
+PRESETS=('archiso')
+
+ALL_kver='/boot/vmlinuz-linux-cachyos'
+archiso_config='/etc/mkinitcpio.conf.d/archiso.conf'
+
+archiso_image="/boot/initramfs-linux-cachyos.img"

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Start the Moonrise installer (Calamares) from the live session.
+# Our configuration lives in /usr/share/moonrise/calamares and is copied over
+# the package's /etc/calamares just before Calamares starts, so the package's
+# own files are never overwritten at build time.
+set -euo pipefail
+
+SRC=/usr/share/moonrise/calamares
+
+if [[ ${EUID} -ne 0 ]]; then
+    # Windows on a disk: BitLocker key and keep-Windows steps first (exit 1 = cancelled).
+    if [[ -x /usr/local/bin/moonrise-windows-notice ]]; then
+        /usr/local/bin/moonrise-windows-notice || exit 0
+    fi
+    exec sudo --preserve-env=WAYLAND_DISPLAY,XDG_RUNTIME_DIR,DISPLAY,XAUTHORITY,XDG_SESSION_TYPE,XDG_CURRENT_DESKTOP,LANG,DBUS_SESSION_BUS_ADDRESS \
+        "$0" "$@"
+fi
+
+[[ -d ${SRC} && -d /etc/calamares ]] || { echo "moonrise-installer: Calamares files missing" >&2; exit 1; }
+
+cp -f -- "${SRC}/settings.conf" /etc/calamares/settings.conf
+mkdir -p /etc/calamares/modules /etc/calamares/branding
+cp -f -- "${SRC}"/modules/*.conf /etc/calamares/modules/
+rm -rf -- /etc/calamares/branding/moonrise
+cp -a -- "${SRC}/branding/moonrise" /etc/calamares/branding/moonrise
+
+# Firmware-specific partition layout: Limine reads only FAT, so BIOS installs
+# also need a FAT /boot partition (UEFI uses the EFI partition as /boot).
+if [[ -d /sys/firmware/efi ]]; then
+    cp -f -- "${SRC}/modules/partition.conf" /etc/calamares/modules/partition.conf
+else
+    cp -f -- "${SRC}/partition-bios.conf" /etc/calamares/modules/partition.conf
+fi
+
+export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-wayland;xcb}
+LOG=/root/.cache/calamares/session.log
+mkdir -p -- "$(dirname -- "${LOG}")"
+exec calamares -D6 "$@"

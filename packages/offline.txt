@@ -1,0 +1,9 @@
+# Offline package folder (/opt/moonrise/offline-pkgs in the live image).
+# NOT installed in the live system: the installer installs them into the new
+# system. Their dependencies must be in the live image (see 00-base.txt).
+limine                   # boot manager
+limine-entry-tool        # limine-install, used by the installer's boot loader step
+limine-mkinitcpio-hook   # automatic boot entries after kernel updates (its mkinitcpio wrapper would break the ISO build)
+snapper                  # Btrfs snapshots
+snap-pac                 # snapshot before and after every pacman transaction
+limine-snapper-sync      # snapshots in the Limine boot menu

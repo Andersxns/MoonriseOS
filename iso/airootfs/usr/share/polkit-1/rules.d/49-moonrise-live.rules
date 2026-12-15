@@ -1,0 +1,6 @@
+// Live session only: removed by the installer.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "liveuser") {
+        return polkit.Result.YES;
+    }
+});

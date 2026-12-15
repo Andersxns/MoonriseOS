@@ -1,0 +1,21 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+# moonrise-sources: apps/moonrise-doctor
+pkgname=moonrise-doctor
+pkgver=0.1
+pkgrel=5
+pkgdesc='MoonriseOS Doctor: redacted system report, checks, change journal, snapshots and undo (moonrise command)'
+arch=('any')
+license=('MIT')
+depends=('python' 'pciutils' 'usbutils' 'iproute2' 'util-linux' 'networkmanager' 'pacman-contrib' 'sudo')
+optdepends=('snapper: moonrise snapshot and undo' 'limine-snapper-sync: moonrise undo' 'bluez-utils: moonrise check bluetooth'
+            'wireplumber: moonrise check audio' 'cups: moonrise check printing')
+source=()
+
+package() {
+    local src="${startdir}/../../apps/moonrise-doctor"
+    install -Dm755 "${src}/moonrise" "${pkgdir}/usr/bin/moonrise"
+    install -Dm755 "${src}/moonrise-log-change" "${pkgdir}/usr/lib/moonrise/moonrise-log-change"
+    install -Dm644 -t "${pkgdir}/usr/share/libalpm/hooks" "${src}"/data/90-moonrise-changes-*.hook
+    install -Dm644 "${src}/data/AGENTS.md" "${pkgdir}/usr/share/doc/moonrise/AGENTS.md"
+}

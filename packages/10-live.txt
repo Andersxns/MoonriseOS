@@ -1,0 +1,9 @@
+# Live-session only. The installer removes these from the installed system.
+mkinitcpio-archiso       # live boot hooks
+syslinux                 # BIOS boot of the live USB
+memtest86+               # memory test entry (BIOS)
+memtest86+-efi           # memory test entry (UEFI)
+cachyos-calamares        # the installer (Calamares with CachyOS's Limine support)
+gptfdisk                 # partition tools used by the installer
+arch-install-scripts     # genfstab, arch-chroot (rescue use)
+qt6-wayland              # lets the installer run natively on Wayland

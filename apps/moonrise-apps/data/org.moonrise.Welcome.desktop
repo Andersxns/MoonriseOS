@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome
+Comment=Set up MoonriseOS and install apps
+Exec=moonrise-welcome
+Icon=moonrise
+Categories=GNOME;GTK;System;
+Keywords=setup;first;start;moonrise;
+StartupNotify=true

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Runs CachyOS's eac-setup / eac-status in a terminal for the anti-cheat screen.
+#   moonrise-eac-run setup    full system update, then eac-setup (it asks its own questions)
+#   moonrise-eac-run boot     restart once into the anti-cheat boot entry
+#   moonrise-eac-run status   eac-status
+# Started as the user; sudo asks for the user's password. The update comes
+# first because eac-setup installs packages with "pacman -S", which must never
+# run against an out-of-date system (a partial upgrade).
+set -uo pipefail
+# Console keeps the window open (read only) after the script ends, so no
+# "press Enter" prompt: that would only make the window look stuck.
+pause() { echo; echo "You can close this window now."; }
+case $(cat /sys/class/dmi/id/product_name 2>/dev/null) in
+    Jupiter|Galileo) echo "Steam Deck is not supported by Easy Anti-Cheat on Linux."; pause; exit 2 ;;
+esac
+if grep -q '\.snapshots' /proc/cmdline; then
+    echo "You started from a snapshot. Restart into your normal system first."; pause; exit 2
+fi
+case ${1:-} in
+    setup)
+        echo "Anti-cheat setup"
+        echo "================"
+        echo "Step 1: bring the system up to date (sudo asks for your password)."
+        sudo pacman -Syu || { echo; echo "The update failed, so the setup did not start. Nothing else changed."; pause; exit 1; }
+        echo
+        echo "Step 2: CachyOS's eac-setup. Read each question before you answer it."
+        sudo /usr/bin/eac-setup
+        rc=$?
+        echo
+        if [[ ${rc} -eq 0 ]]; then
+            echo "The setup finished. Go back to the anti-cheat screen to restart into anti-cheat mode."
+        else
+            echo "eac-setup stopped (exit code ${rc}). The lines above say why and what to do next."
+        fi
+        pause; exit "${rc}" ;;
+    boot)
+        echo "Restarting into anti-cheat mode..."
+        sudo /usr/bin/eac-setup boot || { pause; exit 1; } ;;
+    status)
+        sudo /usr/bin/eac-status
+        echo
+        if [[ $(uname -r) != *-cachyos-eac ]]; then
+            echo "You are in the normal MoonriseOS boot, so the lines about the running kernel and the"
+            echo "kernel command line are expected to fail here. Check again in anti-cheat mode."
+        fi
+        pause ;;
+    *) echo "usage: moonrise-eac-run setup|boot|status" >&2; exit 2 ;;
+esac

@@ -1,0 +1,265 @@
+#!/usr/bin/python3 -I
+"""MoonriseOS app helper: the only privileged part of Welcome and App Library.
+
+Started through pkexec (polkit action org.moonrise.apps.manage). It accepts a
+fixed action and catalogue keys only, never a command, file or option:
+
+    moonrise-app-helper install|remove KEY...
+    moonrise-app-helper update
+    moonrise-app-helper tweak auto-snapshots|weekly-cleanup|game-mode on|off
+
+KEY is "arch:<package>", "cachyos:<package>", "flathub:<app id>" or, for
+remove only, "aur:<package>", and must be a verified entry of
+/usr/share/moonrise/app-catalogue.json (root-owned). Everything else is refused
+with exit code 2 before anything runs. This helper never builds AUR packages:
+they are built by the user (moonrise-aur-build), never as root.
+
+Arch installs are full upgrades plus the packages (pacman -Syu --needed): Arch
+does not support partial upgrades. Output lines starting with "@@" are for the
+window; the rest is the tools' own output.
+"""
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+CATALOGUE = "/usr/share/moonrise/app-catalogue.json"
+FLATHUB_URL = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+MAX_ITEMS = 100
+ARCH_RE = re.compile(r"^[a-z0-9@_+][a-z0-9@._+-]{0,127}$")
+FLATPAK_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+){2,}$")
+# Catalogue entries the system itself needs: never removed from here.
+PROTECTED = {"python", "snapper", "pacman", "flatpak", "gnome-online-accounts", "git"}
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+TWEAKS = ("auto-snapshots", "weekly-cleanup", "game-mode")
+GAME_MODE = ["gamemode", "lib32-gamemode"]
+SNAP_PAC_INI = "/etc/snap-pac.ini"
+SNAP_MARK = "# moonrise-tweak: automatic snapshots off"
+SNAP_BLOCK = SNAP_MARK + "\n[root]\nsnapshot = False\n"
+CHANGES_LOG = "/var/log/moonrise/changes.jsonl"
+
+
+def say(*parts):
+    print("@@" + " ".join(parts), flush=True)
+
+
+def refuse(msg):
+    say("result", "refused")
+    print("moonrise-app-helper: " + msg, file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
+def allowed():
+    with open(CATALOGUE, encoding="utf-8") as f:
+        data = json.load(f)
+    ok = set()
+    for a in data["apps"]:
+        if a.get("verified") and a.get("source") in ("arch", "cachyos", "flathub", "aur") and a.get("id"):
+            ok.add(a["source"] + ":" + a["id"])
+    return ok
+
+
+def parse(args):
+    if not args:
+        refuse("no action")
+    action, items = args[0], args[1:]
+    if action not in ("install", "remove", "update", "tweak"):
+        refuse("unknown action")
+    if action == "tweak":
+        if len(items) != 2 or items[0] not in TWEAKS or items[1] not in ("on", "off"):
+            refuse("tweak takes auto-snapshots|weekly-cleanup|game-mode on|off")
+        return action, items, []
+    if action == "update":
+        if items:
+            refuse("update takes no apps")
+        return action, [], []
+    if not items:
+        refuse("no apps given")
+    if len(items) > MAX_ITEMS:
+        refuse("too many apps")
+    ok = allowed()
+    arch, flat = {}, []
+    for item in items:
+        source, sep, ident = item.partition(":")
+        if not sep or item not in ok:
+            refuse("not in the catalogue: " + repr(item[:80]))
+        if source == "aur" and action != "remove":
+            refuse("AUR apps are built by the user in App Library, never by this helper")
+        if source in ("arch", "cachyos", "aur") and ARCH_RE.match(ident):
+            arch[ident] = item
+        elif source == "flathub" and FLATPAK_RE.match(ident):
+            flat.append(ident)
+        else:
+            refuse("bad ID: " + repr(item[:80]))
+    if action == "remove":
+        kept = PROTECTED.intersection(arch)
+        if kept:
+            refuse("part of the system, not removable here: " + ", ".join(sorted(kept)))
+    return action, dict(sorted(arch.items())), sorted(set(flat))
+
+
+def gpu_vendors():
+    vendors = set()
+    base = "/sys/bus/pci/devices"
+    for dev in os.listdir(base):
+        try:
+            with open(os.path.join(base, dev, "class")) as f:
+                if not f.read().startswith("0x03"):
+                    continue
+            with open(os.path.join(base, dev, "vendor")) as f:
+                vendors.add(f.read().strip())
+        except OSError:
+            continue
+    return vendors
+
+
+def steam_drivers():
+    """32-bit graphics drivers that match this machine. Without them pacman picks
+    any provider of lib32-vulkan-driver, a common reason Steam games fail."""
+    extra = ["lib32-mesa"]
+    v = gpu_vendors()
+    if "0x8086" in v:
+        extra.append("lib32-vulkan-intel")
+    if "0x1002" in v:
+        extra.append("lib32-vulkan-radeon")
+    if "0x10de" in v:
+        nvidia = subprocess.run(["pacman", "-Qq", "nvidia-utils"], env=ENV, capture_output=True).returncode == 0
+        extra.append("lib32-nvidia-utils" if nvidia else "lib32-vulkan-nouveau")
+    if len(extra) == 1:
+        extra.append("lib32-vulkan-swrast")  # virtual machines and unknown GPUs
+    return extra
+
+
+def run(cmd):
+    say("run", cmd[0])
+    return subprocess.run(cmd, env=ENV, stdin=subprocess.DEVNULL).returncode
+
+
+def log_change(what, undo):
+    try:
+        os.makedirs(os.path.dirname(CHANGES_LOG), exist_ok=True)
+        with open(CHANGES_LOG, "a") as f:
+            f.write(json.dumps({"time": datetime.datetime.now().isoformat(timespec="seconds"),
+                                "tool": "App Library tweaks", "what": what, "undo": undo}) + "\n")
+    except OSError:
+        pass
+
+
+def tweak(name, on):
+    """Reversible system switches. Each one undoes exactly what it did."""
+    say("phase", "Changing a setting")
+    if name == "game-mode":
+        if on:
+            say("phase", "Updating the system and installing GameMode")
+            rc = run(["pacman", "-Syu", "--needed", "--noconfirm", "--"] + GAME_MODE)
+        else:
+            have = [p for p in GAME_MODE
+                    if subprocess.run(["pacman", "-Qq", p], env=ENV, capture_output=True).returncode == 0]
+            say("phase", "Removing GameMode")
+            rc = run(["pacman", "-Rns", "--noconfirm", "--"] + have) if have else 0
+            if rc:
+                print("moonrise-app-helper: another installed package needs GameMode, so it stays",
+                      file=sys.stderr, flush=True)
+        if rc == 0:
+            log_change(f"game mode {'installed' if on else 'removed'} (packages {' '.join(GAME_MODE)})",
+                       f"App Library → Tweaks → Game mode {'off' if on else 'on'}")
+    elif name == "weekly-cleanup":
+        rc = run(["systemctl", "enable" if on else "disable", "--now", "paccache.timer"])
+        if rc == 0:
+            log_change(f"weekly cleanup of old package downloads turned {'on' if on else 'off'} (paccache.timer)",
+                       f"App Library → Tweaks → Weekly cleanup {'off' if on else 'on'}")
+    else:
+        try:
+            with open(SNAP_PAC_INI, encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError:
+            text = ""
+        if on:
+            new = text.replace("\n" + SNAP_BLOCK, "", 1) if "\n" + SNAP_BLOCK in text else text.replace(SNAP_BLOCK, "")
+        else:
+            if SNAP_MARK in text:
+                new = text
+            elif re.search(r"^\s*\[(root|DEFAULT)\]", text, re.M):
+                refuse(f"{SNAP_PAC_INI} already has its own [root] or [DEFAULT] section; change it by hand")
+            else:
+                new = text + ("\n" if text and not text.endswith("\n") else "") + "\n" + SNAP_BLOCK
+        if new != text:
+            tmp = SNAP_PAC_INI + ".moonrise-new"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(new)
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, SNAP_PAC_INI)
+            log_change(f"automatic snapshots before updates turned {'on' if on else 'off'} ({SNAP_PAC_INI})",
+                       f"App Library → Tweaks → Automatic snapshots {'off' if on else 'on'}")
+        rc = 0
+    say("result", "failed" if rc else "ok")
+    return 1 if rc else 0
+
+
+def main():
+    if os.geteuid() != 0:
+        refuse("must be started through pkexec")
+    action, arch, flat = parse(sys.argv[1:])
+    failed = []
+
+    if action == "tweak":
+        sys.exit(tweak(arch[0], arch[1] == "on"))
+    if action == "update":
+        say("phase", "Updating system packages")
+        if run(["pacman", "-Syu", "--noconfirm"]):
+            failed.append("system")
+        if os.path.exists("/usr/bin/flatpak"):
+            say("phase", "Updating Flatpak apps")
+            if run(["flatpak", "update", "--system", "--noninteractive", "-y"]):
+                failed.append("flatpak")
+    elif action == "install":
+        if arch:
+            games = {"steam", "cachyos-gaming-meta", "cachyos-gaming-applications"}
+            extra = steam_drivers() if games.intersection(arch) else []
+            say("phase", "Updating the system and installing packages")
+            for key in arch.values():
+                say("item", "working", key)
+            rc = run(["pacman", "-Syu", "--needed", "--noconfirm", "--"] + list(arch) + extra)
+            for key in arch.values():
+                say("item", "failed" if rc else "done", key)
+            if rc:
+                failed += list(arch)
+        if flat:
+            say("phase", "Installing from Flathub")
+            if run(["flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB_URL]):
+                failed += flat
+                for a in flat:
+                    say("item", "failed", "flathub:" + a)
+            else:
+                for a in flat:  # one by one, so one failure does not hide the rest
+                    say("item", "working", "flathub:" + a)
+                    rc = run(["flatpak", "install", "--system", "--noninteractive", "-y", "flathub", "--", a])
+                    say("item", "failed" if rc else "done", "flathub:" + a)
+                    if rc:
+                        failed.append(a)
+    else:  # remove
+        if arch:
+            say("phase", "Removing packages")
+            for key in arch.values():
+                say("item", "working", key)
+            rc = run(["pacman", "-Rns", "--noconfirm", "--"] + list(arch))
+            for key in arch.values():
+                say("item", "failed" if rc else "done", key)
+            if rc:
+                failed += list(arch)
+        for a in flat:
+            say("phase", "Removing Flatpak apps")
+            say("item", "working", "flathub:" + a)
+            rc = run(["flatpak", "uninstall", "--system", "--noninteractive", "-y", "--", a])
+            say("item", "failed" if rc else "done", "flathub:" + a)
+            if rc:
+                failed.append(a)
+
+    say("result", "failed" if failed else "ok")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

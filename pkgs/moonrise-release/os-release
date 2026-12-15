@@ -1,0 +1,7 @@
+NAME="MoonriseOS"
+PRETTY_NAME="MoonriseOS"
+ID=moonrise
+ID_LIKE=arch
+BUILD_ID=rolling
+ANSI_COLOR="38;2;43;179;192"
+LOGO=moonrise

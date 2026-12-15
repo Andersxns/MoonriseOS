@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Updater
+Comment=Update the system and free disk space
+Exec=moonrise-updater
+Icon=org.moonrise.Updater
+Categories=GNOME;GTK;System;Settings;
+Keywords=update;upgrade;news;cleanup;disk;space;pacnew;
+StartupNotify=true

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Install Moonrise
+Comment=Install Moonrise on this computer
+Exec=/usr/local/bin/moonrise-installer
+Icon=moonrise
+Terminal=false
+Categories=System;
+# File name matches the installer window's Wayland app id, so GNOME shows
+# this name and icon for the running installer.

@@ -1,0 +1,22 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+# moonrise-sources: vendor/cachyos-eac apps/moonrise-eac
+pkgname=moonrise-eac-tools
+pkgver=1.4.9
+pkgrel=2
+pkgdesc="CachyOS's eac-setup and eac-status, unchanged, without the rest of cachyos-settings; plus the MoonriseOS terminal runner"
+arch=('any')
+url='https://github.com/CachyOS/CachyOS-Settings'
+license=('GPL-1.0-only')
+depends=('bash' 'sudo' 'pacman' 'systemd' 'util-linux' 'openssl' 'gnome-console')
+conflicts=('cachyos-settings')
+source=()
+
+package() {
+    local top="${startdir}/../.."
+    # Unchanged upstream files: check them against the hashes in SOURCE.md.
+    (cd "${top}/vendor/cachyos-eac" && sha256sum -c --quiet <(sed -n 's/^    //p' SOURCE.md))
+    install -Dm755 -t "${pkgdir}/usr/bin" "${top}/vendor/cachyos-eac/eac-setup" "${top}/vendor/cachyos-eac/eac-status"
+    install -Dm644 "${top}/vendor/cachyos-eac/SOURCE.md" "${pkgdir}/usr/share/doc/moonrise-eac-tools/SOURCE.md"
+    install -Dm755 "${top}/apps/moonrise-eac/moonrise-eac-run" "${pkgdir}/usr/lib/moonrise/moonrise-eac-run"
+}

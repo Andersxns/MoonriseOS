@@ -1,0 +1,357 @@
+#!/usr/bin/python3 -I
+"""MoonriseOS App Library: browse the checked app catalogue, tick several apps,
+install or remove them in one go, or update everything."""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("MOONRISE_PYTHONPATH", "/usr/lib/moonrise/python"))
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+from moonrise_apps import anticheat, aur, catalogue, tweaks_page, ui  # noqa: E402
+
+APP_ID = "org.moonrise.AppLibrary"
+ALL = "All apps"
+INSTALLED = "Installed"
+TWEAKS = "Tweaks"
+ANTICHEAT = "Anti-cheat games"
+PAGES = {TWEAKS: "tweaks", ANTICHEAT: "anticheat"}
+
+
+class Library(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="App Library", default_width=1000, default_height=700)
+        self.show_aur = aur.enabled()
+        self.apps = sorted(catalogue.load(aur=self.show_aur), key=lambda a: a.name.lower())
+        self.installed = catalogue.installed_keys()
+        self.ticked = {}
+        self.category = ALL
+        self.query = ""
+
+        # Sidebar: categories
+        self.cats = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.cats.add_css_class("navigation-sidebar")
+        names = [ALL, INSTALLED] + sorted({a.category for a in self.apps}) + [ANTICHEAT, TWEAKS]
+        for name in names:
+            icon = {"All apps": "view-grid-symbolic", "Installed": "object-select-symbolic",
+                    TWEAKS: "preferences-other-symbolic", ANTICHEAT: "security-high-symbolic"}.get(
+                name, catalogue.CATEGORY_ICON.get(name, "application-x-executable-symbolic"))
+            box = Gtk.Box(spacing=12)
+            box.append(Gtk.Image(icon_name=icon))
+            box.append(Gtk.Label(label=name, xalign=0, ellipsize=3))
+            row = Gtk.ListBoxRow(child=box)
+            row.category = name
+            self.cats.append(row)
+        self.cats.connect("row-selected", self._on_category)
+        side_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        side_scroll.set_child(self.cats)
+        side_view = Adw.ToolbarView(content=side_scroll)
+        side_view.add_top_bar(Adw.HeaderBar(title_widget=Adw.WindowTitle(title="App Library")))
+        sidebar = Adw.NavigationPage(title="App Library", child=side_view)
+
+        # Content: search + list + action bar
+        self.search = Gtk.SearchEntry(placeholder_text="Search apps", hexpand=True)
+        self.search.connect("search-changed", self._on_search)
+        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        self.list.add_css_class("boxed-list")
+        self.empty = Adw.StatusPage(icon_name="system-search-symbolic", title="No apps found",
+                                    description="Try another word or category.")
+        self.results = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=12,
+                        margin_start=12, margin_end=12)
+        inner.append(self.list)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.set_child(Adw.Clamp(maximum_size=900, child=inner))
+        self.results.add_named(scroll, "list")
+        self.results.add_named(self.empty, "empty")
+
+        self.update_btn = Gtk.Button(label="Update Everything", tooltip_text="Bring the system and Flatpak apps up to date")
+        self.update_btn.connect("clicked", lambda *_: self._update())
+        header = Adw.HeaderBar(title_widget=Adw.Clamp(maximum_size=500, child=self.search))
+        menu = Gio.Menu()
+        menu.append("Save My Apps to a File…", "win.export")
+        menu.append("Open an App List…", "win.import")
+        menu.append("Show Community (AUR) Apps", "win.show-aur")
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu, tooltip_text="Menu"))
+        header.pack_end(self.update_btn)
+        for name, cb in (("export", self._export), ("import", self._import)):
+            act = Gio.SimpleAction.new(name, None)
+            act.connect("activate", lambda *_a, f=cb: f())
+            self.add_action(act)
+        self.aur_action = Gio.SimpleAction.new_stateful("show-aur", None, GLib.Variant.new_boolean(self.show_aur))
+        self.aur_action.connect("change-state", self._on_show_aur)
+        self.add_action(self.aur_action)
+
+        self.action_bar = Gtk.ActionBar(revealed=False)
+        self.sel_label = Gtk.Label()
+        self.action_bar.pack_start(self.sel_label)
+        clear = Gtk.Button(label="Clear")
+        clear.add_css_class("flat")
+        clear.connect("clicked", lambda *_: self._clear())
+        self.remove_btn = Gtk.Button(label="Remove")
+        self.remove_btn.add_css_class("destructive-action")
+        self.remove_btn.connect("clicked", lambda *_: self._confirm_remove())
+        self.install_btn = Gtk.Button(label="Install")
+        self.install_btn.add_css_class("suggested-action")
+        self.install_btn.connect("clicked", lambda *_: self._install())
+        for w in (self.install_btn, self.remove_btn, clear):
+            self.action_bar.pack_end(w)
+
+        self.pages = ui.FadePushStack()
+        content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        content_box.append(self.results)
+        self.pages.add_named(content_box, "browse")
+        self.install_view = ui.InstallView(self._finished)
+        self.pages.add_named(self.install_view, "working")
+        self.pages.push("browse")
+
+        content_view = Adw.ToolbarView(content=self.pages)
+        content_view.add_top_bar(header)
+        content_view.add_bottom_bar(self.action_bar)
+        content = Adw.NavigationPage(title="Apps", child=content_view)
+        self.header = header
+
+        split = Adw.NavigationSplitView(sidebar=sidebar, content=content, min_sidebar_width=220)
+        self.toasts = Adw.ToastOverlay(child=split)
+        self.set_content(self.toasts)
+        self.tweaks = tweaks_page.TweaksPage(self.toasts)
+        self.results.add_named(self.tweaks, "tweaks")
+        self.anticheat = anticheat.AntiCheatPage(self.toasts)
+        self.results.add_named(self.anticheat, "anticheat")
+        self.cats.select_row(self.cats.get_row_at_index(0))
+        self.connect("notify::is-active", self._on_active)
+
+    def _on_active(self, *_):
+        # An AUR build finishes in a terminal: notice it when the user comes back.
+        if self.is_active() and self.pages.get_visible_child_name() == "browse":
+            now = catalogue.installed_keys()
+            if now != self.installed:
+                self.installed = now
+                if self.category not in PAGES:
+                    self._fill()
+
+    def _on_category(self, box, row):
+        if not row:
+            return
+        self.category = row.category
+        if self.category in PAGES:
+            self.search.set_sensitive(False)
+            self.action_bar.set_revealed(False)
+            (self.tweaks if self.category == TWEAKS else self.anticheat).refresh()
+            self.results.set_visible_child_name(PAGES[self.category])
+            return
+        self.search.set_sensitive(True)
+        self._fill()
+        self._sync_bar()
+
+    def _on_search(self, entry):
+        self.query = entry.get_text().strip().lower()
+        self._fill()
+
+    def _visible(self):
+        for a in self.apps:
+            if self.category == INSTALLED and a.key not in self.installed:
+                continue
+            if self.category not in (ALL, INSTALLED) and a.category != self.category:
+                continue
+            if self.query and self.query not in a.name.lower() and self.query not in a.id.lower():
+                continue
+            yield a
+
+    def _fill(self):
+        while (r := self.list.get_row_at_index(0)) is not None:
+            self.list.remove(r)
+        rows = []
+        for a in self._visible():
+            row = ui.AppRow(a, a.key in self.installed, a.key in self.ticked, self._on_tick,
+                            subtitle=a.category if self.category in (ALL, INSTALLED) else None,
+                            on_build=self._build_aur)
+            self.list.append(row)
+            rows.append(row)
+        self.results.set_visible_child_name("list" if rows else "empty")
+        ui.stagger_in(rows[:14], delay=25, duration=260)
+
+    def _on_tick(self, app, active):
+        if active:
+            self.ticked[app.key] = app
+        else:
+            self.ticked.pop(app.key, None)
+        self._sync_bar()
+
+    def _sync_bar(self):
+        to_install = [a for a in self.ticked.values() if a.key not in self.installed]
+        to_remove = [a for a in self.ticked.values() if a.key in self.installed]
+        self.action_bar.set_revealed(bool(self.ticked))
+        self.sel_label.set_label(f"{len(self.ticked)} selected")
+        self.install_btn.set_visible(bool(to_install))
+        self.install_btn.set_label(f"Install {len(to_install)}")
+        self.remove_btn.set_visible(bool(to_remove))
+        self.remove_btn.set_label(f"Remove {len(to_remove)}")
+
+    # ---- export and import (brief section 11): a small JSON file of catalogue keys
+    def _export(self):
+        keys = sorted(set(self.ticked) | {a.key for a in self.apps if a.key in self.installed})
+        dlg = Gtk.FileDialog(title="Save My Apps", initial_name="my-apps.moonrise.json")
+        dlg.save(self, None, self._export_done, keys)
+
+    def _export_done(self, dlg, res, keys):
+        try:
+            f = dlg.save_finish(res)
+        except GLib.Error:
+            return  # cancelled
+        data = {"moonrise_app_list": 1, "apps": keys}
+        try:
+            with open(f.get_path(), "w") as out:
+                json.dump(data, out, indent=1)
+        except OSError as e:
+            self.toasts.add_toast(Adw.Toast(title=f"Could not save: {e.strerror}", timeout=5))
+            return
+        self.toasts.add_toast(Adw.Toast(title=f"Saved {len(keys)} apps", timeout=4))
+
+    def _import(self):
+        filt = Gtk.FileFilter(name="App lists")
+        filt.add_pattern("*.json")
+        store = Gio.ListStore.new(Gtk.FileFilter)
+        store.append(filt)
+        dlg = Gtk.FileDialog(title="Open an App List", filters=store)
+        dlg.open(self, None, self._import_done)
+
+    def _import_done(self, dlg, res):
+        try:
+            f = dlg.open_finish(res)
+        except GLib.Error:
+            return
+        try:
+            with open(f.get_path()) as src:
+                data = json.loads(src.read(1_000_000))
+            keys = data["apps"] if data.get("moonrise_app_list") == 1 else None
+        except (OSError, ValueError, KeyError, AttributeError, TypeError):
+            keys = None
+        if not isinstance(keys, list):
+            self.toasts.add_toast(Adw.Toast(title="That file is not a Moonrise app list", timeout=5))
+            return
+        known = {a.key: a for a in self.apps}
+        found = [known[k] for k in keys if isinstance(k, str) and k in known and k not in self.installed]
+        skipped = sum(1 for k in keys if not (isinstance(k, str) and k in known))
+        for a in found:
+            self.ticked[a.key] = a
+        self.cats.select_row(self.cats.get_row_at_index(0))
+        self._fill()
+        self._sync_bar()
+        msg = f"Ticked {len(found)} apps to install. Check them, then press Install."
+        if skipped:
+            msg += f" {skipped} not in the App Library were left out."
+        self.toasts.add_toast(Adw.Toast(title=msg, timeout=6))
+
+    # ---- Community (AUR) apps: opt-in, warned, built by the user (brief section 11)
+    def _on_show_aur(self, action, value):
+        if not value.get_boolean():
+            self._set_aur(False)
+            return
+        dlg = Adw.AlertDialog(heading="Show Community apps?", body=aur.WARNING)
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("show", "Show Them")
+        dlg.set_response_appearance("show", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_default_response("cancel")
+        dlg.connect("response", lambda d, r: r == "show" and self._set_aur(True))
+        dlg.present(self)
+
+    def _set_aur(self, on):
+        try:
+            aur.set_enabled(on)
+        except OSError as e:
+            self.toasts.add_toast(Adw.Toast(title=f"Could not save the setting: {e.strerror}", timeout=5))
+            return
+        self.show_aur = on
+        self.aur_action.set_state(GLib.Variant.new_boolean(on))
+        self.apps = sorted(catalogue.load(aur=on), key=lambda a: a.name.lower())
+        for key in [k for k in self.ticked if k.startswith("aur:")]:
+            self.ticked.pop(key)
+        self._fill()
+        self._sync_bar()
+
+    def _build_aur(self, app):
+        aur.BuildDialog(app, self._aur_started).present(self)
+
+    def _aur_started(self, app):
+        self.toasts.add_toast(Adw.Toast(
+            title=f"Building {app.name} in a terminal window. Come back here when it says Done.", timeout=8))
+
+    def _clear(self):
+        self.ticked.clear()
+        self._fill()
+        self._sync_bar()
+
+    def _install(self):
+        apps = [a for a in self.ticked.values() if a.key not in self.installed]
+        self._run("install", apps, f"Installing {len(apps)} app{'s' if len(apps) != 1 else ''}")
+
+    def _confirm_remove(self):
+        apps = [a for a in self.ticked.values() if a.key in self.installed]
+        names = ", ".join(a.name for a in apps)
+        dlg = Adw.AlertDialog(heading=f"Remove {len(apps)} app{'s' if len(apps) != 1 else ''}?",
+                              body=f"{names}. Their settings in your home folder are kept.")
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("remove", "Remove")
+        dlg.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.connect("response", lambda d, r: r == "remove" and self._run(
+            "remove", apps, f"Removing {len(apps)} app{'s' if len(apps) != 1 else ''}"))
+        dlg.present(self)
+
+    def _update(self):
+        # The Updater shows news and warnings before a system update.
+        if os.path.exists("/usr/bin/moonrise-updater"):
+            Gio.Subprocess.new(["/usr/bin/moonrise-updater"], Gio.SubprocessFlags.NONE)
+        else:
+            self._run("update", [], "Updating everything")
+
+    def _run(self, action, apps, title):
+        self.action_bar.set_revealed(False)
+        self.update_btn.set_sensitive(False)
+        self.search.set_sensitive(False)
+        self.cats.set_sensitive(False)
+        self.pages.push("working")
+        self.install_view.start(action, apps, title)
+
+    def _finished(self, outcome):
+        msg = {"ok": "Done", "cancelled": "Cancelled: nothing was changed",
+               "failed": "Something went wrong. Details are in the log."}[outcome]
+        self.toasts.add_toast(Adw.Toast(title=msg, timeout=4))
+        if outcome != "failed":
+            self._back_to_list()
+        else:
+            back = Adw.Toast(title="Back to the list", button_label="Back", timeout=0)
+            back.connect("button-clicked", lambda *_: self._back_to_list())
+            self.toasts.add_toast(back)
+
+    def _back_to_list(self):
+        self.installed = catalogue.installed_keys()
+        self.ticked.clear()
+        self.update_btn.set_sensitive(True)
+        self.search.set_sensitive(True)
+        self.cats.set_sensitive(True)
+        self.pages.back()
+        self._fill()
+        self._sync_bar()
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def do_activate(self):
+        win = self.get_active_window()
+        if not win:
+            ui.load_css()
+            win = Library(self)
+        win.present()
+
+
+if __name__ == "__main__":
+    GLib.set_application_name("App Library")
+    sys.exit(App().run(sys.argv))

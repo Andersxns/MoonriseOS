@@ -1,0 +1,24 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+# moonrise-sources: apps/moonrise-updater branding/logo
+pkgname=moonrise-updater
+pkgver=0.1
+pkgrel=2
+pkgdesc='MoonriseOS Updater: news check, full updates, boot check, .pacnew list and cleanup'
+arch=('any')
+license=('MIT')
+depends=('moonrise-app-library' 'python' 'python-gobject' 'gtk4' 'libadwaita' 'polkit' 'pacman' 'pacman-contrib' 'flatpak' 'findutils')
+source=()
+
+package() {
+    local src="${startdir}/../../apps/moonrise-updater"
+    install -Dm755 "${src}/moonrise-updater" "${pkgdir}/usr/bin/moonrise-updater"
+    install -Dm755 "${src}/moonrise-update-helper" "${pkgdir}/usr/lib/moonrise/moonrise-update-helper"
+    install -Dm644 "${src}/data/org.moonrise.updater.policy" "${pkgdir}/usr/share/polkit-1/actions/org.moonrise.updater.policy"
+    install -Dm644 "${src}/data/org.moonrise.Updater.desktop" "${pkgdir}/usr/share/applications/org.moonrise.Updater.desktop"
+    local s
+    for s in 64 128 256 512; do
+        install -Dm644 "${startdir}/../../branding/logo/updater-${s}.png" \
+            "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/org.moonrise.Updater.png"
+    done
+}

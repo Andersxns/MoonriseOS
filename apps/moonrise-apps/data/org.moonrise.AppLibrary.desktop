@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=App Library
+Comment=Find, install and remove apps
+Exec=moonrise-app-library
+Icon=org.moonrise.AppLibrary
+Categories=GNOME;GTK;System;PackageManager;
+Keywords=apps;software;store;install;remove;update;flatpak;flathub;
+StartupNotify=true

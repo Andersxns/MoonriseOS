@@ -1,0 +1,48 @@
+// MoonriseOS default for fastfetch.
+// Colours are picked so the 16-colour text console shows blue and cyan, not magenta.
+// Your own ~/.config/fastfetch/config.jsonc is used instead when it exists.
+{
+  "logo": {
+    "type": "file",
+    "source": "/usr/share/moonrise/fastfetch/moonrise-logo.txt",
+    "color": {
+      "1": "38;2;110;96;236",
+      "2": "38;2;90;110;230",
+      "3": "38;2;66;150;212",
+      "4": "38;2;43;179;192"
+    },
+    "padding": { "top": 1, "left": 1, "right": 3 }
+  },
+  "display": {
+    "separator": "  ",
+    "disableLinewrap": true,
+    "color": { "keys": "38;2;43;179;192", "title": "38;2;110;96;236" }
+  },
+  "modules": [
+    "title",
+    "separator",
+    "os",
+    { "type": "host", "format": "{name}" },
+    {
+      // Kernel version without the package suffix (linux-cachyos -> 7.3.7-2).
+      "type": "command",
+      "key": "Kernel",
+      "text": "r=$(uname -r); case $r in *-lts) v=${r%-lts}; printf '%s (LTS)' \"${v%-cachyos}\" ;; *) printf '%s' \"${r%-cachyos}\" ;; esac"
+    },
+    "uptime",
+    "packages",
+    "shell",
+    { "type": "display", "key": "Display", "format": "{width}x{height} @ {refresh-rate} Hz" },
+    { "type": "de", "key": "Desktop" },
+    "wm",
+    "terminal",
+    { "type": "cpu", "format": "{name} ({cores-logical})" },
+    "gpu",
+    "memory",
+    "disk",
+    "battery",
+    "locale",
+    "break",
+    "colors"
+  ]
+}

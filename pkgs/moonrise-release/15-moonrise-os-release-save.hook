@@ -1,0 +1,9 @@
+[Trigger]
+Type = Path
+Operation = Upgrade
+Target = usr/lib/os-release
+
+[Action]
+Description = Keeping the MoonriseOS image version...
+When = PreTransaction
+Exec = /usr/share/libalpm/scripts/moonrise-os-release save

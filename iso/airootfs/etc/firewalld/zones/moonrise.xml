@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Moonrise</short>
+  <description>Desktop default: nothing listens from outside, but DHCP, network printers, scanners and Windows shares on the local network still work.</description>
+  <service name="dhcpv6-client"/>
+  <service name="mdns"/>
+  <service name="ipp-client"/>
+  <service name="samba-client"/>
+  <forward/>
+</zone>

@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Runs INSIDE the new system (Calamares chroot), right after the live image was
+# unpacked and before boot loader setup. It turns a copy of the live image into
+# a normal installed system. Every step is listed in docs/installed-checklist.md
+# and checked by tests/check-installed.sh.
+set -euo pipefail
+log() { printf 'moonrise-target-prepare: %s\n' "$*"; }
+
+[[ -f /usr/share/moonrise/calamares/settings.conf ]] || { log "not a Moonrise target, refusing"; exit 1; }
+[[ $(stat -c %d:%i /) != "$(stat -c %d:%i /proc/1/root/. 2>/dev/null)" ]] || { log "refusing to run outside a chroot"; exit 1; }
+
+log "removing live-session files"
+rm -f -- \
+    /etc/sudoers.d/10-moonrise-live \
+    /usr/share/polkit-1/rules.d/49-moonrise-live.rules \
+    /etc/xdg/autostart/moonrise-installer.desktop \
+    /usr/share/applications/io.calamares.calamares.desktop \
+    /usr/share/glib-2.0/schemas/90_moonrise-live.gschema.override \
+    /etc/systemd/journald.conf.d/volatile-storage.conf \
+    /etc/systemd/logind.conf.d/do-not-suspend.conf \
+    /etc/systemd/system/etc-pacman.d-gnupg.mount \
+    /etc/systemd/system/pacman-init.service \
+    /etc/systemd/system/multi-user.target.wants/pacman-init.service \
+    /etc/systemd/system/moonrise-live-user.service \
+    /etc/systemd/system/multi-user.target.wants/moonrise-live-user.service \
+    /etc/systemd/system-generators/systemd-gpt-auto-generator \
+    /etc/systemd/resolved.conf.d/archiso.conf \
+    /etc/mkinitcpio.conf.d/archiso.conf \
+    /etc/mkinitcpio.d/linux-cachyos.preset \
+    /etc/mkinitcpio.d/linux-cachyos-lts.preset
+# .pacnew files created when the image was built (the profile ships its own
+# copies of these config files on purpose); they are not upgrade leftovers.
+rm -f -- /etc/pacman.conf.pacnew /etc/passwd.pacnew /etc/shadow.pacnew \
+    /etc/resolv.conf.pacnew /etc/gdm/custom.conf.pacnew /etc/nsswitch.conf.pacnew
+rmdir --ignore-fail-on-non-empty /etc/systemd/journald.conf.d /etc/systemd/logind.conf.d /etc/systemd/system-generators 2>/dev/null || true
+glib-compile-schemas /usr/share/glib-2.0/schemas
+
+# GDM: back to the package default (no automatic login).
+cat > /etc/gdm/custom.conf <<'EOF'
+# GDM configuration storage
+
+[daemon]
+
+[security]
+
+[xdmcp]
+
+[chooser]
+
+[debug]
+EOF
+
+log "locking the root account (the live image has an empty root password)"
+usermod -p '!' root
+# Any leftover live user (normally never present: it is created at boot in RAM).
+if id liveuser &>/dev/null; then userdel -r liveuser || true; fi
+
+log "creating a fresh pacman keyring"
+gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true
+rm -rf -- /etc/pacman.d/gnupg
+pacman-key --init
+pacman-key --populate archlinux cachyos
+gpgconf --homedir /etc/pacman.d/gnupg --kill all 2>/dev/null || true
+
+log "making sure mirror lists have servers enabled"
+grep -q '^Server' /etc/pacman.d/mirrorlist || sed -E -i 's/^#(Server = https:)/\1/' /etc/pacman.d/mirrorlist
+grep -q '^Server' /etc/pacman.d/mirrorlist || { log "no Arch mirrors enabled"; exit 1; }
+grep -q '^Server' /etc/pacman.d/cachyos-mirrorlist || { log "no CachyOS mirrors enabled"; exit 1; }
+
+log "removing live-only packages"
+live_pkgs=()
+for p in cachyos-calamares mkinitcpio-archiso syslinux memtest86+ memtest86+-efi; do
+    pacman -Qq "$p" &>/dev/null && live_pkgs+=("$p")
+done
+if ((${#live_pkgs[@]})); then pacman -Rns --noconfirm "${live_pkgs[@]}"; fi
+
+log "writing normal mkinitcpio presets"
+for pb in /usr/lib/modules/*/pkgbase; do
+    pkgbase=$(<"${pb}")
+    sed "s|%PKGBASE%|${pkgbase}|g" /usr/share/mkinitcpio/hook.preset > "/etc/mkinitcpio.d/${pkgbase}.preset"
+done
+
+log "installing the boot loader tools from the offline package folder"
+shopt -s nullglob
+limine_pkgs=(/opt/moonrise/offline-pkgs/limine-[0-9]*.pkg.tar.zst /opt/moonrise/offline-pkgs/limine-entry-tool-[0-9]*.pkg.tar.zst)
+((${#limine_pkgs[@]} == 2)) || { log "limine packages missing from /opt/moonrise/offline-pkgs"; exit 1; }
+pacman -U --noconfirm --needed "${limine_pkgs[@]}"
+
+log "done"

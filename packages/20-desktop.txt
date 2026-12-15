@@ -1,0 +1,60 @@
+# GNOME desktop, the minimal set from brief section 9 (stage 4).
+gdm                      # login screen
+gnome-shell              # the desktop
+gnome-session            # session manager
+gnome-settings-daemon    # settings back end
+gnome-control-center     # Settings app
+gnome-keyring            # stores passwords and Wi-Fi keys
+nautilus                 # Files
+gnome-console            # terminal
+gnome-text-editor        # Text Editor
+xdg-user-dirs-gtk        # creates Documents, Pictures, ... folders
+xdg-desktop-portal-gnome # file pickers and screen sharing for apps
+adwaita-icon-theme       # icons
+noto-fonts               # default fonts
+moonrise-branding        # wallpapers, logo, login-screen wordmark, accent and layout defaults (built from pkgs/)
+flatpak                  # Flatpak apps from Flathub (App Library and Welcome add the Flathub remote when first used)
+moonrise-app-library     # App Library: install and remove apps (built from pkgs/)
+moonrise-welcome         # first-login questions and suggested apps (built from pkgs/)
+moonrise-doctor          # moonrise command: redacted report, checks, change journal, snapshot, undo (built from pkgs/)
+moonrise-updater         # Updater: news check, full updates, boot check, .pacnew, cleanup (built from pkgs/)
+moonrise-eac-tools       # eac-setup and eac-status from CachyOS, unchanged, for the anti-cheat screen (built from pkgs/)
+# Core apps (brief section 9)
+gnome-calculator         # Calculator
+gnome-system-monitor     # System Monitor
+gnome-disk-utility       # Disks
+firefox                  # web browser
+hunspell                 # spell check engine (Firefox and GTK apps use system dictionaries)
+hunspell-en_gb           # British English dictionary
+hunspell-en_us           # American English dictionary
+loupe                    # Image Viewer
+papers                   # Document Viewer (PDF)
+showtime                 # Video Player
+simple-scan              # Document Scanner
+# Nothing silently broken (brief section 9 table)
+gst-plugins-good         # common audio and video formats
+gst-plugins-bad          # more formats (needed by many web and phone videos)
+gst-plugins-ugly         # MP3 and DVD era formats
+gst-libav                # FFmpeg formats for GStreamer (H.264, AAC, ...)
+ffmpegthumbnailer        # video thumbnails in Files
+gvfs                     # Files: trash, network and devices
+gvfs-smb                 # Windows network shares (login prompt via gnome-keyring)
+gvfs-mtp                 # Android phones
+gvfs-gphoto2             # cameras
+cups                     # printing
+cups-pk-helper           # lets Settings add printers without a root terminal
+avahi                    # finds network printers and shares
+nss-mdns                 # resolves .local printer names (nsswitch.conf set in airootfs)
+sane-airscan             # driverless network scanners
+noto-fonts-cjk           # Chinese, Japanese and Korean text
+noto-fonts-emoji         # emoji
+gnome-backgrounds        # GNOME's own wallpapers, used by the "Clean GNOME look" tweak
+bluez                    # Bluetooth
+bluez-utils              # bluetoothctl, for Doctor checks
+power-profiles-daemon    # power modes in Settings and the top bar
+fwupd                    # firmware updates
+firewalld                # firewall, on by default with the Moonrise zone (DHCP, mDNS, printing, shares)
+# Layouts (brief section 8): Dock is the default, Taskbar optional, plus tray icons
+gnome-shell-extension-dash-to-dock   # Dock layout (CachyOS repo, upstream v111: GNOME 45-51)
+gnome-shell-extension-dash-to-panel  # Taskbar layout (Arch extra, upstream v74: GNOME 51)
+gnome-shell-extension-appindicator   # tray icons for apps that need them

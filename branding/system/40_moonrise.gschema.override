@@ -1,0 +1,26 @@
+# Moonrise defaults (live session and installed system). Users can change
+# all of these in Settings. Sorts after libgdm's 30_org.archlinux.gdm
+# override, so the Moonrise logo replaces Arch's on the login screen.
+
+[org.gnome.login-screen]
+logo='/usr/share/pixmaps/moonrise-wordmark-white.png'
+
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/moonrise/moonrise-moon-dusk.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/moonrise/moonrise-moon-dusk.jpg'
+picture-options='zoom'
+primary-color='#111630'
+
+[org.gnome.desktop.screensaver]
+picture-uri='file:///usr/share/backgrounds/moonrise/moonrise-amethyst.jpg'
+picture-options='zoom'
+primary-color='#111630'
+
+[org.gnome.desktop.interface]
+accent-color='teal'
+
+# Dock layout by default, plus tray icons. The Welcome app and Tweaks switch
+# layouts (Dock, Clean, Taskbar); the desktop works with all of them off.
+[org.gnome.shell]
+enabled-extensions=['dash-to-dock@micxgx.gmail.com', 'appindicatorsupport@rgcjonas.gmail.com']
+favorite-apps=['firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.moonrise.AppLibrary.desktop', 'org.gnome.Console.desktop', 'org.gnome.TextEditor.desktop']

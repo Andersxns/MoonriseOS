@@ -1,0 +1,11 @@
+# Records package changes in the Moonrise change journal (moonrise changes).
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = *
+
+[Action]
+Description = Recording the change for moonrise changes...
+When = PostTransaction
+Exec = /usr/lib/moonrise/moonrise-log-change pacman upgrade
+NeedsTargets

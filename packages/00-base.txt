@@ -1,0 +1,39 @@
+# Base system. One package per line, then its reason.
+base                     # Arch base system
+linux-cachyos            # default kernel (current series; needed for new hardware such as MT7902 Wi-Fi)
+linux-cachyos-lts        # fallback kernel (older LTS series)
+linux-firmware           # device firmware
+sof-firmware             # firmware for Intel Sound Open Firmware laptops
+alsa-ucm-conf            # audio routing profiles for laptops
+intel-ucode              # Intel CPU microcode
+amd-ucode                # AMD CPU microcode
+mkinitcpio               # builds initramfs images
+cachyos-keyring          # trust CachyOS package signatures
+cachyos-mirrorlist       # CachyOS mirrors
+archlinux-keyring        # trust Arch package signatures
+pacman-contrib           # paccache, checkupdates (updater, cleanup)
+sudo                     # administration for the first user
+which                    # Calamares initcpiocfg uses it to detect systemd; without it the initramfs silently uses busybox hooks
+nano                     # simple terminal editor
+less                     # pager
+man-db                   # manual pages
+btrfs-progs              # default file system
+e2fsprogs                # ext4 (offered in the installer)
+dosfstools               # FAT (EFI and BIOS /boot partitions)
+exfatprogs               # exFAT USB sticks
+ntfs-3g                  # read Windows disks; needed by os-prober and the installer
+ntfsprogs                # ntfsresize and mkntfs: the installer shrinks Windows with them (split out of ntfs-3g in 2026.11.30)
+cryptsetup               # disk encryption (LUKS2)
+efibootmgr               # UEFI boot entries (limine-install)
+os-prober                # find Windows for the boot menu (dual boot)
+zram-generator           # compressed swap in RAM (no swap partition)
+networkmanager           # networking
+wpa_supplicant           # Wi-Fi for NetworkManager
+wireless-regdb           # Wi-Fi regulatory rules
+python                   # needed by snap-pac (installed later from the offline folder)
+boost-libs               # needed by snapper (installed later from the offline folder)
+json-c                   # needed by snapper
+libnotify                # needed by limine-snapper-sync
+inotify-tools            # lets limine-snapper-sync keep watching; without it the watcher exits and never clears the pacman lock left by a rollback
+moonrise-release         # MoonriseOS os-release, console logo, fastfetch look (built from pkgs/)
+fastfetch                # system summary with the MoonriseOS logo

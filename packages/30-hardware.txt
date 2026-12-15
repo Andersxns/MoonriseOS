@@ -1,0 +1,8 @@
+# Graphics and sound.
+mesa                     # OpenGL for AMD, Intel and virtual GPUs
+vulkan-intel             # Vulkan for Intel
+vulkan-radeon            # Vulkan for AMD
+pipewire                 # audio and video server
+pipewire-pulse           # PulseAudio compatibility
+pipewire-alsa            # ALSA compatibility
+wireplumber              # PipeWire session manager

@@ -1,0 +1,504 @@
+#!/usr/bin/python3 -I
+"""MoonriseOS Welcome: a few questions after the first login, then suggested apps
+that install in one go. `moonrise-welcome --first-run` (autostart) shows only
+once per user and never in the live session."""
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("MOONRISE_PYTHONPATH", "/usr/lib/moonrise/python"))
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+from moonrise_apps import anticheat, catalogue, tweaks, tweaks_page, ui  # noqa: E402
+
+APP_ID = "org.moonrise.Welcome"
+DONE_FILE = os.path.join(GLib.get_user_config_dir(), "moonrise", "welcome-done")
+
+USES = [
+    # key, label, icon
+    ("gaming", "Gaming", "input-gaming-symbolic"),
+    ("art", "Art and photos", "applications-graphics-symbolic"),
+    ("video", "Video and streaming", "camera-video-symbolic"),
+    ("music", "Making music", "audio-x-generic-symbolic"),
+    ("code", "Coding", "utilities-terminal-symbolic"),
+    ("work", "School and work", "x-office-document-symbolic"),
+    ("chat", "Chatting", "user-available-symbolic"),
+    ("watch", "Watching and listening", "audio-headphones-symbolic"),
+]
+
+GAMES = [
+    # key, label, icon, catalogue key, description in the suggestions list
+    ("steam", "Steam", "input-gaming-symbolic", "arch:steam", "The biggest PC game store"),
+    ("heroic", "Epic, GOG and Amazon", "input-gaming-symbolic", "flathub:com.heroicgameslauncher.hgl",
+     "Heroic: your Epic Games, GOG and Amazon games"),
+    ("minecraft", "Minecraft", "view-grid-symbolic", "arch:prismlauncher", "Prism Launcher: Minecraft Java, with mods"),
+    ("roblox", "Roblox", "input-gaming-symbolic", "flathub:org.vinegarhq.Sober", "Sober: plays Roblox on Linux"),
+    ("retro", "Retro consoles", "media-playback-start-symbolic", "arch:retroarch", "RetroArch: play old console games"),
+    ("overlay", "FPS overlay", "power-profile-performance-symbolic", "arch:mangohud",
+     "MangoHud: frame rate and temperatures while you play"),
+]
+
+BROWSERS = [
+    ("none", "Just Firefox", None),
+    ("chrome", "Google Chrome", "flathub:com.google.Chrome"),
+    ("brave", "Brave", "flathub:com.brave.Browser"),
+    ("chromium", "Chromium", "arch:chromium"),
+    ("vivaldi", "Vivaldi", "arch:vivaldi"),
+    ("zen", "Zen", "flathub:app.zen_browser.zen"),
+]
+
+# Suggestions per answer: (catalogue key, ticked by default, one-line description)
+SUGGEST = {
+    "art": [("arch:gimp", True, "Photo editing"), ("arch:krita", True, "Digital painting"),
+            ("arch:inkscape", False, "Vector drawing and logos"), ("arch:darktable", False, "Raw photo developing"),
+            ("flathub:com.github.PintaProject.Pinta", False, "Simple paint program")],
+    "video": [("arch:obs-studio", True, "Record and stream your screen"),
+              ("arch:shotcut", True, "Video editor"), ("arch:kdenlive", False, "Video editor with more tools"),
+              ("arch:handbrake", False, "Convert and shrink videos")],
+    "music": [("arch:audacity", True, "Record and edit audio"), ("arch:lmms", False, "Make beats and songs"),
+              ("arch:musescore", False, "Write sheet music"), ("arch:ardour", False, "Studio recording")],
+    "code": [("arch:code", True, "VS Code, open-source build"), ("arch:git", True, "Version control"),
+             ("flathub:io.github.shiftey.Desktop", False, "GitHub Desktop"), ("arch:zed", False, "Fast code editor"),
+             ("arch:godot", False, "Make games"), ("arch:nodejs", False, "JavaScript runtime")],
+    "work": [("arch:libreoffice-fresh", True, "Documents, spreadsheets, slides"),
+             ("arch:thunderbird", True, "Email and calendar"), ("arch:obsidian", False, "Notes"),
+             ("arch:xournalpp", False, "Handwritten notes and PDF marking"), ("flathub:org.zotero.Zotero", False, "References")],
+    "chat": [("arch:discord", True, "Voice and text chat"), ("arch:signal-desktop", False, "Private messages"),
+             ("arch:telegram-desktop", False, "Messages"), ("flathub:us.zoom.Zoom", False, "Video calls")],
+    "watch": [("arch:vlc", True, "Plays almost any video"), ("flathub:com.spotify.Client", True, "Music"),
+              ("flathub:io.freetubeapp.FreeTube", False, "YouTube without the tracking")],
+    "gaming": [("cachyos:cachyos-gaming-meta", True, "Proton, Wine and the 32-bit libraries games need"),
+               ("arch:lutris", False, "Lutris: games from other stores and installers"),
+               ("arch:gamescope", False, "Gamescope: runs a game in its own small compositor (upscaling, frame limits)"),
+               ("flathub:com.vysp3r.ProtonPlus", False, "Extra Proton versions for games"),
+               ("flathub:com.usebottles.bottles", False, "Run Windows apps")],
+    "everyone": [("flathub:com.github.tchx84.Flatseal", False, "Choose what Flatpak apps may access"),
+                 ("flathub:com.mattjakeman.ExtensionManager", False, "Add GNOME extensions"),
+                 ("flathub:org.localsend.localsend_app", False, "Send files to your phone")],
+}
+
+GROUP_TITLE = {"gaming": "For gaming", "art": "For art and photos", "video": "For video",
+               "music": "For making music", "code": "For coding", "work": "For school and work",
+               "chat": "For chatting", "watch": "For watching and listening", "browser": "Your browser",
+               "everyone": "Handy for everyone"}
+
+
+def page(child_widgets, title=None, subtitle=None, icon=None, spacing=18):
+    """A centred, scrollable page with an optional heading."""
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=spacing, margin_top=24, margin_bottom=24,
+                  margin_start=24, margin_end=24, valign=Gtk.Align.CENTER)
+    if icon:
+        img = Gtk.Image(icon_name=icon, pixel_size=96)
+        box.append(img)
+    if title:
+        t = Gtk.Label(label=title, wrap=True, justify=Gtk.Justification.CENTER)
+        t.add_css_class("title-1")
+        box.append(t)
+    if subtitle:
+        s = Gtk.Label(label=subtitle, wrap=True, justify=Gtk.Justification.CENTER)
+        s.add_css_class("dim-label")
+        box.append(s)
+    for w in child_widgets:
+        box.append(w)
+    clamp = Adw.Clamp(maximum_size=680, child=box)
+    scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+    scroller.set_child(clamp)
+    return scroller
+
+
+def choice_card(label, icon, group=None):
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    content.append(Gtk.Image(icon_name=icon, pixel_size=32))
+    lab = Gtk.Label(label=label, wrap=True, justify=Gtk.Justification.CENTER)
+    content.append(lab)
+    btn = Gtk.ToggleButton(child=content)
+    btn.add_css_class("choice-card")
+    btn.add_css_class("card")
+    if group:
+        btn.set_group(group)
+    return btn
+
+
+def card_grid(cards, columns=4):
+    grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=12,
+                       row_spacing=12, max_children_per_line=columns, min_children_per_line=2)
+    for c in cards:
+        grid.append(c)
+    return grid
+
+
+def theme_preview(dark):
+    s = "dark" if dark else "light"
+    frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, width_request=150, height_request=96)
+    frame.add_css_class("preview-" + s)
+    bar = Gtk.Box(height_request=16)
+    bar.add_css_class("preview-bar-" + s)
+    frame.append(bar)
+    for w in (100, 70, 84):
+        line = Gtk.Box(height_request=8, width_request=w, halign=Gtk.Align.START,
+                       margin_start=12, margin_top=10)
+        line.add_css_class("preview-line-" + s)
+        frame.append(line)
+    return frame
+
+
+class Welcome(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Welcome to MoonriseOS", default_width=820, default_height=700)
+        self.apps = catalogue.by_key(catalogue.load())
+        self.installed = catalogue.installed_keys()
+        self.uses = set()
+        self.games = set()
+        self.browser = "none"
+        self.selected = {}
+
+        self.stack = ui.FadePushStack()
+        self.header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="Welcome"))
+        self.back_btn = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
+        self.back_btn.connect("clicked", lambda *_: self.go_back())
+        self.header.pack_start(self.back_btn)
+        view = Adw.ToolbarView(content=self.stack)
+        view.add_top_bar(self.header)
+        self.bottom = self._bottom_bar()
+        view.add_bottom_bar(self.bottom)
+        self.toasts = Adw.ToastOverlay(child=view)
+        self.set_content(self.toasts)
+
+        self.stack.add_named(self._hello(), "hello")
+        self.stack.add_named(self._look(), "look")
+        self.has_layouts = len(tweaks.available_layouts()) > 1
+        if self.has_layouts:
+            self.stack.add_named(self._layout(), "layout")
+        self.stack.add_named(self._uses(), "uses")
+        self.stack.add_named(self._games(), "games")
+        self.stack.add_named(self._browser(), "browser")
+        self.anticheat = anticheat.AntiCheatPage(self.toasts)
+        self.stack.add_named(self.anticheat, "anticheat")
+        self.stack.add_named(Gtk.Box(), "apps")  # rebuilt from the answers
+        self.install_view = ui.InstallView(self.install_finished)
+        self.stack.add_named(self.install_view, "installing")
+        self.stack.add_named(self._done(), "done")
+        self.stack.connect("notify::visible-child-name", lambda *_: self._sync_chrome())
+        self.stack.push("hello")
+        self._sync_chrome()
+
+    # ---- pages -------------------------------------------------------------
+    def _hello(self):
+        logo = Gtk.Image(icon_name="moonrise", pixel_size=128)
+        title = Gtk.Label(label="Welcome to MoonriseOS", wrap=True)
+        title.add_css_class("hero-title")
+        sub = Gtk.Label(label="A few quick questions, then we suggest apps you can install in one go.",
+                        wrap=True, justify=Gtk.Justification.CENTER)
+        sub.add_css_class("dim-label")
+        go = Gtk.Button(label="Get Started", halign=Gtk.Align.CENTER, margin_top=12)
+        go.add_css_class("pill")
+        go.add_css_class("suggested-action")
+        go.connect("clicked", lambda *_: self.stack.push("look"))
+        skip = Gtk.Button(label="Skip Setup", halign=Gtk.Align.CENTER)
+        skip.add_css_class("flat")
+        skip.connect("clicked", lambda *_: self.finish())
+        self.hello_items = [logo, title, sub, go, skip]
+        return page(self.hello_items)
+
+    def _look(self):
+        settings = Gio.Settings.new("org.gnome.desktop.interface")
+        dark_now = settings.get_string("color-scheme") == "prefer-dark"
+        light = choice_card("Light", "weather-clear-symbolic")
+        dark = choice_card("Dark", "weather-clear-night-symbolic", group=light)
+        for btn, is_dark in ((light, False), (dark, True)):
+            box = btn.get_child()
+            box.remove(box.get_first_child())
+            box.prepend(theme_preview(is_dark))
+            btn.connect("toggled", self._on_theme, settings, is_dark)
+        (dark if dark_now else light).set_active(True)
+        row = Gtk.Box(spacing=18, halign=Gtk.Align.CENTER, homogeneous=True)
+        row.append(light)
+        row.append(dark)
+        note = Gtk.Label(label="You can change this any time in Settings → Appearance.", wrap=True)
+        note.add_css_class("dim-label")
+        note.add_css_class("caption")
+        return page([row, note], title="Light or dark?", subtitle="Pick the look you like. It changes straight away.")
+
+    def _layout(self):
+        cur = tweaks.current_layout()
+        cards, first = [], None
+        for key in tweaks.available_layouts():
+            title, desc, _ = tweaks.LAYOUTS[key]
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+            content.append(tweaks_page.layout_preview(key))
+            content.append(Gtk.Label(label=title, css_classes=["heading"]))
+            content.append(Gtk.Label(label=desc, wrap=True, justify=Gtk.Justification.CENTER,
+                                     max_width_chars=18, css_classes=["dim-label", "caption"]))
+            btn = Gtk.ToggleButton(child=content, css_classes=["choice-card", "card"])
+            if first:
+                btn.set_group(first)
+            first = first or btn
+            if key == cur:
+                btn.set_active(True)  # before connecting: building the page changes nothing
+            btn.connect("toggled", lambda b, k=key: b.get_active() and tweaks.set_layout(k))
+            cards.append(btn)
+        row = Gtk.Box(spacing=18, halign=Gtk.Align.CENTER, homogeneous=True)
+        for c in cards:
+            row.append(c)
+        note = Gtk.Label(label="You can switch any time in App Library → Tweaks.", wrap=True,
+                         css_classes=["dim-label", "caption"])
+        return page([row, note], title="How should the desktop look?",
+                    subtitle="Pick a layout. It changes straight away.")
+
+    def _on_theme(self, btn, settings, is_dark):
+        if btn.get_active():
+            settings.set_string("color-scheme", "prefer-dark" if is_dark else "default")
+
+    def _uses(self):
+        cards = []
+        for key, label, icon in USES:
+            c = choice_card(label, icon)
+            c.connect("toggled", self._toggle_set, self.uses, key)
+            cards.append(c)
+        self.use_cards = cards
+        return page([card_grid(cards)], title="What will you use this computer for?",
+                    subtitle="Pick as many as you like.")
+
+    def _games(self):
+        cards = []
+        for key, label, icon, _, _ in GAMES:
+            c = choice_card(label, icon)
+            c.connect("toggled", self._toggle_set, self.games, key)
+            cards.append(c)
+        self.game_cards = cards
+        links = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+        for text, url in (("Check a game on ProtonDB", "https://www.protondb.com/"),
+                          ("Anti-cheat support", "https://areweanticheatyet.com/")):
+            links.append(Gtk.LinkButton(uri=url, label=text))
+        eac = Gtk.Button(label="Set Up Anti-Cheat Games…", halign=Gtk.Align.CENTER,
+                         tooltip_text="Fortnite and other Easy Anti-Cheat games: what it needs and changes")
+        eac.add_css_class("pill")
+        eac.connect("clicked", lambda *_: (self.anticheat.refresh(), self.stack.push("anticheat")))
+        honest = Gtk.Label(label="Most Windows games run through Proton, but not all, and some anti-cheat "
+                                 "games refuse Linux. Check a game before you buy it.",
+                           wrap=True, justify=Gtk.Justification.CENTER)
+        honest.add_css_class("dim-label")
+        return page([card_grid(cards, 3), honest, links, eac], title="How do you play?",
+                    subtitle="We will set these up for you.")
+
+    def _browser(self):
+        cards, first = [], None
+        for key, label, entry in BROWSERS:
+            c = choice_card(label, "web-browser-symbolic", group=first)
+            first = first or c
+            c.connect("toggled", self._on_browser, key)
+            cards.append(c)
+        cards[0].set_active(True)
+        self.browser_cards = cards
+        return page([card_grid(cards, 3)], title="Want another web browser?",
+                    subtitle="Firefox is already installed.")
+
+    def _on_browser(self, btn, key):
+        if btn.get_active():
+            self.browser = key
+
+    def _toggle_set(self, btn, target, key):
+        (target.add if btn.get_active() else target.discard)(key)
+
+    def _build_apps_page(self):
+        self.selected = {}
+        groups, rows = [], []
+
+        def add(group_key, items):
+            g = Adw.PreferencesGroup(title=GROUP_TITLE[group_key])
+            n = 0
+            for key, ticked, desc in items:
+                app = self.apps.get(key)
+                if not app:
+                    continue  # not in the checked catalogue: never offer it
+                inst = key in self.installed
+                tick = ticked and not inst
+                row = ui.AppRow(app, inst, tick, self._on_pick, subtitle=desc)
+                if inst:
+                    row.set_sensitive(False)
+                if tick:
+                    self.selected[key] = app
+                g.add(row)
+                rows.append(row)
+                n += 1
+            if n:
+                groups.append(g)
+
+        if "gaming" in self.uses:
+            picks = [(k, True, desc) for gk, _, _, k, desc in GAMES if gk in self.games]
+            add("gaming", picks + SUGGEST["gaming"])
+        for key, _, _ in USES:
+            if key != "gaming" and key in self.uses:
+                add(key, SUGGEST[key])
+        b = dict((k, e) for k, _, e in BROWSERS)[self.browser]
+        if b:
+            add("browser", [(b, True, "Web browser")])
+        add("everyone", SUGGEST["everyone"])
+
+        title = Gtk.Label(label="Here is what we suggest", wrap=True)
+        title.add_css_class("title-1")
+        sub = Gtk.Label(label="Untick anything you do not want. Everything can be added or removed later "
+                              "in App Library.", wrap=True, justify=Gtk.Justification.CENTER)
+        sub.add_css_class("dim-label")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=24, margin_bottom=24,
+                      margin_start=18, margin_end=18)
+        box.append(title)
+        box.append(sub)
+        for g in groups:
+            box.append(g)
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroller.set_child(Adw.Clamp(maximum_size=680, child=box))
+        old = self.stack.get_child_by_name("apps")
+        self.stack.remove(old)
+        self.stack.add_named(scroller, "apps")
+        ui.stagger_in(rows, delay=35)
+        self._update_count()
+
+    def _on_pick(self, app, active):
+        if active:
+            self.selected[app.key] = app
+        else:
+            self.selected.pop(app.key, None)
+        self._update_count()
+
+    def _done(self):
+        title = Gtk.Label(label="You are all set", wrap=True)
+        title.add_css_class("hero-title")
+        self.done_sub = Gtk.Label(wrap=True, justify=Gtk.Justification.CENTER)
+        self.done_sub.add_css_class("dim-label")
+        lib = Gtk.Button(label="Open App Library", halign=Gtk.Align.CENTER)
+        lib.add_css_class("pill")
+        lib.connect("clicked", lambda *_: self._open_library())
+        fin = Gtk.Button(label="Start Using MoonriseOS", halign=Gtk.Align.CENTER)
+        fin.add_css_class("pill")
+        fin.add_css_class("suggested-action")
+        fin.connect("clicked", lambda *_: self.finish())
+        icon = Gtk.Image(icon_name="object-select-symbolic", pixel_size=72)
+        icon.add_css_class("success")
+        self.done_items = [icon, title, self.done_sub, fin, lib]
+        return page(self.done_items)
+
+    # ---- bottom bar and navigation -------------------------------------------
+    def _bottom_bar(self):
+        bar = Gtk.Box(spacing=12)
+        bar.add_css_class("bottom-bar")
+        self.count = Gtk.Label(xalign=0, hexpand=True)
+        self.count.add_css_class("dim-label")
+        self.skip_apps = Gtk.Button(label="Skip")
+        self.skip_apps.add_css_class("flat")
+        self.skip_apps.connect("clicked", lambda *_: self._show_done("No apps installed. App Library has them all."))
+        self.next_btn = Gtk.Button(label="Next")
+        self.next_btn.add_css_class("suggested-action")
+        self.next_btn.add_css_class("pill")
+        self.next_btn.connect("clicked", lambda *_: self.go_next())
+        for w in (self.count, self.skip_apps, self.next_btn):
+            bar.append(w)
+        return bar
+
+    def go_next(self):
+        cur = self.stack.get_visible_child_name()
+        if cur == "look":
+            self.stack.push("layout" if self.has_layouts else "uses")
+        elif cur == "layout":
+            self.stack.push("uses")
+        elif cur == "uses":
+            self.stack.push("games" if "gaming" in self.uses else "browser")
+        elif cur == "games":
+            self.stack.push("browser")
+        elif cur == "browser":
+            self._build_apps_page()
+            self.stack.push("apps")
+        elif cur == "apps":
+            self._install()
+
+    def go_back(self):
+        if self.stack.get_visible_child_name() not in ("installing", "done"):
+            self.stack.back()
+
+    def _sync_chrome(self):
+        cur = self.stack.get_visible_child_name()
+        steps = ["look", "layout", "uses", "games", "browser", "apps"]
+        if "gaming" not in self.uses:
+            steps.remove("games")
+        if not self.has_layouts:
+            steps.remove("layout")
+        title = self.header.get_title_widget()
+        title.set_subtitle(f"Step {steps.index(cur) + 1} of {len(steps)}" if cur in steps else "")
+        self.back_btn.set_visible(self.stack.can_go_back() and cur not in ("installing", "done", "hello"))
+        self.bottom.set_visible(cur in steps)
+        self.skip_apps.set_visible(cur == "apps")
+        self.count.set_visible(True)  # also the spacer that keeps Next on the right
+        if cur != "apps":
+            self.count.set_label("")
+        self.next_btn.set_label("Install" if cur == "apps" else "Next")
+        if cur == "apps":
+            self._update_count()
+        else:
+            self.next_btn.set_sensitive(True)
+        if cur == "hello":
+            ui.stagger_in(self.hello_items, delay=90, duration=420)
+
+    def _update_count(self):
+        n = len(self.selected)
+        self.count.set_label("Nothing selected" if n == 0 else f"{n} app{'s' if n != 1 else ''} selected")
+        self.next_btn.set_sensitive(n > 0)
+
+    def _install(self):
+        apps = sorted(self.selected.values(), key=lambda a: (a.source, a.name.lower()))
+        self.stack.push("installing")
+        self.stack.reset_history()
+        self.install_view.start("install", apps, f"Installing {len(apps)} app{'s' if len(apps) != 1 else ''}")
+
+    def install_finished(self, outcome):
+        if outcome == "ok":
+            self._show_done("Your apps are installed. Find them in the app grid.")
+        elif outcome == "cancelled":
+            self.toasts.add_toast(Adw.Toast(title="Nothing was installed: the password prompt was closed."))
+            self._build_apps_page()
+            self.stack.push("apps")
+        else:
+            self._show_done("Some apps could not be installed. Open Details for why, or try again in App Library.")
+
+    def _show_done(self, text):
+        self.done_sub.set_label(text)
+        self.stack.push("done")
+        self.stack.reset_history()
+        ui.stagger_in(self.done_items, delay=90, duration=420)
+
+    def _open_library(self):
+        Gio.AppInfo.create_from_commandline("moonrise-app-library", None, Gio.AppInfoCreateFlags.NONE).launch([], None)
+        self.finish()
+
+    def finish(self):
+        os.makedirs(os.path.dirname(DONE_FILE), exist_ok=True)
+        with open(DONE_FILE, "w") as f:
+            f.write("done\n")
+        self.close()
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def do_activate(self):
+        win = self.get_active_window()
+        if not win:
+            ui.load_css()
+            win = Welcome(self)
+        win.present()
+
+
+def main():
+    if "--first-run" in sys.argv:
+        sys.argv.remove("--first-run")
+        if os.path.exists(DONE_FILE) or os.path.exists("/run/archiso") or os.getuid() == 0:
+            return 0
+    return App().run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

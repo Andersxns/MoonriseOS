@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install Moonrise
+Comment=Opens the installer when the live session starts. Close it to try Moonrise first.
+Exec=/usr/local/bin/moonrise-installer
+Icon=moonrise
+Terminal=false
+X-GNOME-Autostart-Delay=3
+OnlyShowIn=GNOME;

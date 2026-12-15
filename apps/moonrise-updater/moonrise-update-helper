@@ -1,0 +1,213 @@
+#!/usr/bin/python3 -I
+"""MoonriseOS Updater helper. Runs as root through pkexec. Fixed actions only:
+
+  moonrise-update-helper update            full system update, Flatpak update, boot check
+  moonrise-update-helper verify-boot       boot entries and initramfs match the kernels
+  moonrise-update-helper cleanup ITEM...   ITEM: pkg-cache, orphans, journal
+
+Never a partial upgrade, never a command taken from news or other input.
+Output protocol (read by the Updater): @@phase TEXT, @@item STATUS KEY,
+@@pacnew PATH, @@boot ok|bad TEXT, @@run TOOL, @@result ok|failed|refused. Other lines are log.
+"""
+import glob
+import os
+import re
+import subprocess
+import sys
+
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+BOOT_MIN_MB = 100
+CLEANUP = ("pkg-cache", "orphans", "journal")
+USAGE = "usage: moonrise-update-helper update | verify-boot | cleanup pkg-cache|orphans|journal..."
+JOURNAL_KEEP = "200M"
+
+
+def boot_menu_kernels(conf):
+    """Kernel names that have a main (not snapshot) entry in limine.conf. Entries
+    are found by their "kernel-id=" comment, so renamed entries still count
+    ("Standard kernel" is linux-cachyos); old "//NAME" entries count too."""
+    ids, depth = set(), 0
+    for line in conf.splitlines():
+        s = line.strip()
+        m = re.match(r"/+", s)
+        if m:
+            depth = len(m.group(0))
+            if depth == 2:
+                ids.add(s[2:].lstrip("+").strip())
+            continue
+        k = re.search(r"\bkernel-id=(\S+)", s)
+        if k and depth == 2:
+            ids.add(k.group(1))
+    return ids
+
+
+def say(*parts):
+    print("@@" + " ".join(parts), flush=True)
+
+
+def log(text):
+    print(text, flush=True)
+
+
+def refuse(msg):
+    log(msg)
+    say("result", "refused")
+    sys.exit(2)
+
+
+def run(cmd):
+    say("run", cmd[0])
+    log("$ " + " ".join(cmd))
+    return subprocess.run(cmd, env=ENV, stdin=subprocess.DEVNULL).returncode
+
+
+def output(cmd):
+    p = subprocess.run(cmd, env=ENV, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    return p.returncode, p.stdout
+
+
+def boot_free_mb():
+    if not os.path.ismount("/boot"):
+        return None
+    st = os.statvfs("/boot")
+    return st.f_bavail * st.f_frsize // (1024 * 1024)
+
+
+def pacman_running():
+    return subprocess.run(["pgrep", "-x", "pacman"], env=ENV, capture_output=True).returncode == 0
+
+
+def kernels():
+    """{pkgbase: modules dir} for every installed kernel."""
+    out = {}
+    for p in glob.glob("/usr/lib/modules/*/pkgbase"):
+        with open(p) as f:
+            name = f.read().strip()
+        if re.fullmatch(r"[a-z0-9._+-]+", name):
+            out[name] = os.path.dirname(p)
+    return out
+
+
+def verify_boot():
+    """True if every kernel has a boot entry and an initramfs at least as new
+    as the kernel itself (so an updated kernel got a new initramfs)."""
+    ok = True
+    try:
+        with open("/boot/limine.conf") as f:
+            conf = f.read()
+    except OSError:
+        say("boot", "bad", "no /boot/limine.conf")
+        return False
+    for name, moddir in sorted(kernels().items()):
+        vm = os.path.join(moddir, "vmlinuz")
+        if not os.path.exists(vm):
+            continue
+        if name not in boot_menu_kernels(conf):
+            say("boot", "bad", f"{name}: no entry in the boot menu")
+            ok = False
+            continue
+        imgs = glob.glob(f"/boot/*/{name}/initramfs*") + glob.glob(f"/boot/initramfs-{name}.img")
+        kerns = glob.glob(f"/boot/*/{name}/vmlinuz*") + glob.glob(f"/boot/vmlinuz-{name}")
+        if not imgs or not kerns:
+            say("boot", "bad", f"{name}: kernel or initramfs missing on the boot partition")
+            ok = False
+            continue
+        newest_img = max(os.path.getmtime(i) for i in imgs)
+        if newest_img + 1 < os.path.getmtime(vm):
+            say("boot", "bad", f"{name}: initramfs is older than the installed kernel (run limine-update)")
+            ok = False
+        else:
+            say("boot", "ok", f"{name}: boot entry and initramfs up to date")
+    if os.path.exists("/usr/lib/modules") and glob.glob("/usr/lib/modules/*-eac*"):
+        say("boot", "ok", "anti-cheat kernel present: it boots through its own signed loader (eac-status checks it)")
+    return ok
+
+
+def pacnew():
+    rc, out = output(["find", "/etc", "-xdev", "(", "-name", "*.pacnew", "-o", "-name", "*.pacsave", ")"])
+    for line in sorted(out.splitlines()):
+        say("pacnew", line)
+
+
+def do_update():
+    free = boot_free_mb()
+    if free is not None and free < BOOT_MIN_MB:
+        refuse(f"Only {free} MB free on the boot partition; a kernel update needs about {BOOT_MIN_MB} MB. "
+               "Nothing was changed.")
+    if os.path.exists("/var/lib/pacman/db.lck"):
+        if pacman_running():
+            refuse("Another package operation is running. Wait for it to finish. Nothing was changed.")
+        refuse("The package database is locked but nothing is using it (left over from a crash or rollback). "
+               "Run `moonrise check updates` for how to clear it. Nothing was changed.")
+    failed = False
+    say("item", "working", "step:system")
+    say("phase", "Updating system packages (a snapshot is taken first)")
+    rc = run(["pacman", "-Syu", "--noconfirm"])
+    say("item", "failed" if rc else "done", "step:system")
+    failed |= rc != 0
+    say("item", "working", "step:flatpak")
+    if os.path.exists("/usr/bin/flatpak"):
+        say("phase", "Updating Flatpak apps")
+        rc = run(["flatpak", "update", "--system", "--noninteractive", "-y"])
+        say("item", "failed" if rc else "done", "step:flatpak")
+        failed |= rc != 0
+    else:
+        say("item", "done", "step:flatpak")
+    say("item", "working", "step:boot")
+    say("phase", "Checking the boot menu")
+    ok = verify_boot()
+    say("item", "done" if ok else "failed", "step:boot")
+    failed |= not ok
+    pacnew()
+    say("result", "failed" if failed else "ok")
+    return 1 if failed else 0
+
+
+def do_cleanup(items):
+    if not items or len(items) > len(CLEANUP) or any(i not in CLEANUP for i in items) or len(set(items)) != len(items):
+        refuse("cleanup takes one or more of: " + ", ".join(CLEANUP))
+    if "orphans" in items and (os.path.exists("/var/lib/pacman/db.lck") or pacman_running()):
+        refuse("Another package operation is running. Nothing was changed.")
+    failed = False
+    for item in CLEANUP:
+        if item not in items:
+            continue
+        key = "clean:" + item
+        say("item", "working", key)
+        if item == "pkg-cache":
+            say("phase", "Removing old package downloads")
+            rc = run(["paccache", "-r", "-k", "1"])
+            rc |= run(["paccache", "-r", "-u", "-k", "0"])
+        elif item == "orphans":
+            say("phase", "Removing packages nothing needs")
+            rc, names = output(["pacman", "-Qdtq"])
+            names = [n for n in names.split() if re.fullmatch(r"[a-z0-9@._+-]+", n)]
+            rc = run(["pacman", "-Rns", "--noconfirm", "--"] + names) if names else 0
+        else:
+            say("phase", "Shrinking old logs")
+            rc = run(["journalctl", f"--vacuum-size={JOURNAL_KEEP}"])
+        say("item", "failed" if rc else "done", key)
+        failed |= rc != 0
+    say("result", "failed" if failed else "ok")
+    return 1 if failed else 0
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        refuse("must be started through pkexec")
+    if not argv or len(argv) > 4:
+        refuse(USAGE)
+    action, rest = argv[0], argv[1:]
+    if action == "update" and not rest:
+        return do_update()
+    if action == "verify-boot" and not rest:
+        ok = verify_boot()
+        say("result", "ok" if ok else "failed")
+        return 0 if ok else 1
+    if action == "cleanup":
+        return do_cleanup(rest)
+    refuse(USAGE)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Build and install one Community (AUR) app as the user, in a terminal.
+# Started by App Library after the user has read the build script:
+#   moonrise-aur-build ~/.cache/moonrise/aur/NAME
+# Never runs as root. makepkg asks for the user's password through sudo only to
+# install build dependencies and the finished package.
+set -euo pipefail
+# Console keeps the window open (read only) after the script ends, so no
+# "press Enter" prompt: that would only make the window look stuck.
+pause() { echo; echo "You can close this window now."; }
+trap pause EXIT
+if [[ ${EUID} -eq 0 ]]; then
+    echo "moonrise-aur-build: refusing to build as root. AUR apps are built as a normal user."
+    exit 2
+fi
+cache=$(readlink -f -- "${XDG_CACHE_HOME:-${HOME}/.cache}/moonrise/aur")
+dir=$(readlink -f -- "${1:?usage: moonrise-aur-build FOLDER}")
+if [[ ${dir} != "${cache}"/* || ! -f ${dir}/PKGBUILD ]]; then
+    echo "moonrise-aur-build: ${dir} is not an App Library download."
+    exit 2
+fi
+cd -- "${dir}"
+echo "Building $(basename -- "${dir}") from the AUR as $(id -un)."
+echo
+if ! pacman -Qq base-devel git >/dev/null 2>&1; then
+    echo "First the build tools (base-devel and git) are installed, with a full system update."
+    echo "sudo asks for your password."
+    sudo pacman -Syu --needed base-devel git
+fi
+if makepkg --syncdeps --install --needed --clean; then
+    echo
+    echo "Done. Go back to App Library to find it."
+else
+    echo
+    echo "The build failed. Nothing was installed. The output above says why."
+    exit 1
+fi

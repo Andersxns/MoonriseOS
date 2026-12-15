@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Runs INSIDE the new system (Calamares chroot) after the boot loader module.
+# Sets up automatic kernel boot entries (limine-mkinitcpio-hook), snapshots
+# (snapper + snap-pac + limine-snapper-sync, Btrfs only), builds the
+# initramfs images and boot entries, then removes installer leftovers.
+set -euo pipefail
+log() { printf 'moonrise-target-finish: %s\n' "$*"; }
+
+[[ -f /usr/share/moonrise/calamares/settings.conf ]] || { log "not a Moonrise target, refusing"; exit 1; }
+[[ $(stat -c %d:%i /) != "$(stat -c %d:%i /proc/1/root/. 2>/dev/null)" ]] || { log "refusing to run outside a chroot"; exit 1; }
+
+PKGS=/opt/moonrise/offline-pkgs
+shopt -s nullglob
+pkg() { local f=("${PKGS}/$1"-[0-9]*.pkg.tar.zst); ((${#f[@]} == 1)) || { log "offline package $1 missing"; exit 1; }; printf '%s' "${f[0]}"; }
+
+ROOT_FS=$(findmnt -no FSTYPE /)
+log "root file system: ${ROOT_FS}"
+
+[[ -f /boot/limine.conf ]] || { log "no /boot/limine.conf (boot loader step wrote it elsewhere; $(grep ESP_PATH /etc/default/limine 2>/dev/null))"; exit 1; }
+
+# Name our boot menu group (Calamares' module writes a fixed name).
+sed -i 's|^/+CachyOS$|/+Moonrise|' /boot/limine.conf
+grep -q '^TARGET_OS_NAME=' /etc/default/limine 2>/dev/null || echo 'TARGET_OS_NAME="Moonrise"' >> /etc/default/limine
+
+# Always start the normal system unless someone picks another entry. With
+# Calamares' remember_last_entry: yes, booting a snapshot once (or the restart
+# after `moonrise undo`) made every later boot go back into that read-only
+# snapshot. limine-update keeps this line.
+if grep -q '^remember_last_entry:' /boot/limine.conf; then
+    sed -i 's/^remember_last_entry:.*/remember_last_entry: no/' /boot/limine.conf
+fi
+
+if [[ -f /usr/share/moonrise/test-build ]]; then
+    log "test build: Limine menu on the serial console too"
+    grep -q '^serial:' /boot/limine.conf || sed -i '1i serial: yes' /boot/limine.conf
+fi
+
+if [[ ${ROOT_FS} == btrfs ]]; then
+    log "setting up snapper for /"
+    pacman -U --noconfirm --needed "$(pkg snapper)"
+    if [[ ! -f /etc/snapper/configs/root ]]; then
+        snapper --no-dbus -c root create-config /
+    fi
+    sed -i -e 's/^TIMELINE_CREATE=.*/TIMELINE_CREATE="no"/' \
+           -e 's/^NUMBER_LIMIT=.*/NUMBER_LIMIT="10"/' \
+           -e 's/^NUMBER_LIMIT_IMPORTANT=.*/NUMBER_LIMIT_IMPORTANT="5"/' /etc/snapper/configs/root
+    pacman -U --noconfirm --needed "$(pkg snap-pac)" "$(pkg limine-snapper-sync)"
+    sed -i 's/^#\?TARGET_OS_NAME=.*/TARGET_OS_NAME="Moonrise"/' /etc/limine-snapper-sync.conf
+    systemctl enable limine-snapper-sync.service snapper-cleanup.timer
+    # Booting read-only snapshots from the Limine menu needs the overlay hook
+    # that matches the initramfs type (systemd or busybox).
+    overlay=btrfs-overlayfs
+    if grep -qE '^HOOKS=.*\bsystemd\b' /etc/mkinitcpio.conf; then overlay=sd-btrfs-overlayfs; fi
+    log "initramfs overlay hook: ${overlay}"
+    printf '# Needed to boot read-only Btrfs snapshots from the Limine menu.\nHOOKS+=(%s)\n' "${overlay}" \
+        > /etc/mkinitcpio.conf.d/10-limine-snapper-sync.conf
+fi
+
+log "firewall: Moonrise zone by default"
+firewall-offline-cmd --set-default-zone=moonrise
+
+log "switching to limine-mkinitcpio-hook (automatic boot entries on kernel updates)"
+pacman -Rdd --noconfirm limine-entry-tool
+pacman -U --noconfirm --needed "$(pkg limine-mkinitcpio-hook)"
+
+log "building initramfs images and boot entries for every kernel"
+limine-update
+
+# Plain names in the boot menu (owner decision 2026-12-14). limine-update finds
+# entries by their "kernel-id=" comment, so the names survive kernel updates.
+# BOOT_ORDER must name them, or the LTS kernel would sort first.
+log "boot menu: Standard kernel and LTS kernel (older hardware)"
+sed -i -e 's|^\(\s*\)//linux-cachyos$|\1//Standard kernel|' \
+       -e 's|^\(\s*\)//linux-cachyos-lts$|\1//LTS kernel (older hardware)|' /boot/limine.conf
+if grep -q '^BOOT_ORDER=' /etc/default/limine; then
+    sed -i 's|^BOOT_ORDER=.*|BOOT_ORDER="Standard kernel, LTS kernel*, *fallback, Snapshots"|' /etc/default/limine
+else
+    echo 'BOOT_ORDER="Standard kernel, LTS kernel*, *fallback, Snapshots"' >> /etc/default/limine
+fi
+limine-update
+grep -q '^  //Standard kernel$' /boot/limine.conf || log "WARNING: boot menu rename did not survive limine-update"
+
+# Windows on another EFI partition (dual boot keeps Windows' own small ESP and
+# gives Moonrise its own): add a "Windows" entry that starts Windows' boot
+# manager from its partition. Windows' partition is only mounted read-only.
+# limine-update keeps entries it did not write (tested 2026-12-15).
+own_esp=$(findmnt -no SOURCE /boot 2>/dev/null || true)
+n=0
+while read -r dev ptype puuid; do
+    [[ ${ptype,,} == c12a7328-f81f-11d2-ba4b-00a0c93ec93b && -n ${puuid} && ${dev} != "${own_esp}" ]] || continue
+    m=$(mktemp -d)
+    if mount -o ro "${dev}" "${m}" 2>/dev/null; then
+        if [[ -f ${m}/EFI/Microsoft/Boot/bootmgfw.efi ]] && ! grep -qi "uuid(${puuid})" /boot/limine.conf; then
+            n=$((n + 1)); name=Windows; ((n > 1)) && name="Windows ${n}"
+            log "boot menu: ${name} (boot manager on ${dev})"
+            printf '\n/%s\n    comment: Windows Boot Manager on %s (added by the Moonrise installer)\n    protocol: efi\n    path: uuid(%s):/EFI/Microsoft/Boot/bootmgfw.efi\n' \
+                "${name}" "${dev}" "${puuid}" >> /boot/limine.conf
+        fi
+        umount "${m}"
+    fi
+    rmdir "${m}"
+done < <(lsblk -rno PATH,PARTTYPE,PARTUUID 2>/dev/null)
+if ((n)); then
+    limine-update
+    grep -q '^/Windows$' /boot/limine.conf || log "WARNING: Windows boot entry did not survive limine-update"
+fi
+
+log "removing installer leftovers"
+rm -rf -- /opt/moonrise /etc/calamares /usr/share/moonrise/calamares \
+    /usr/local/bin/moonrise-installer /usr/local/bin/moonrise-target-prepare
+rmdir --ignore-fail-on-non-empty /opt 2>/dev/null || true
+log "done"
+rm -f -- "$0"

@@ -1,0 +1,33 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+# moonrise-sources: branding/logo branding/wallpapers branding/system
+pkgname=moonrise-branding
+pkgver=1.0
+pkgrel=1
+pkgdesc='MoonriseOS look: wallpapers, logo, login-screen wordmark, teal accent and Dock layout defaults'
+arch=('any')
+license=('custom')
+depends=('glib2')
+optdepends=('gnome-shell-extension-dash-to-dock: default Dock layout'
+            'gnome-shell-extension-appindicator: tray icons')
+source=()
+
+package() {
+    local br="${startdir}/../../branding" s
+    install -Dm644 -t "${pkgdir}/usr/share/backgrounds/moonrise" "${br}"/wallpapers/moonrise-*.jpg
+    install -Dm644 "${br}/system/moonrise-backgrounds.xml" "${pkgdir}/usr/share/gnome-background-properties/moonrise.xml"
+    install -Dm644 -t "${pkgdir}/usr/share/pixmaps" "${br}"/logo/moonrise-wordmark-*.png "${br}"/logo/moonrise-logo-*.png
+    install -Dm644 "${br}/logo/moonrise-icon-256.png" "${pkgdir}/usr/share/pixmaps/moonrise.png"
+    for s in 64 128 256 512; do
+        install -Dm644 "${br}/logo/moonrise-icon-${s}.png" "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/moonrise.png"
+    done
+    # Defaults for every user (login logo, wallpaper, accent, layout). glib2's
+    # pacman hook recompiles the schemas.
+    install -Dm644 "${br}/system/40_moonrise.gschema.override" \
+        "${pkgdir}/usr/share/glib-2.0/schemas/40_moonrise.gschema.override"
+    # Every file the override and the wallpaper list point at must be in this package.
+    local p
+    while read -r p; do
+        [[ -f ${pkgdir}${p} ]] || { echo "moonrise-branding: ${p} is named but not packaged" >&2; return 1; }
+    done < <(grep -ho "/usr/share/[^'<]*" "${br}/system/40_moonrise.gschema.override" "${br}/system/moonrise-backgrounds.xml" | sort -u)
+}

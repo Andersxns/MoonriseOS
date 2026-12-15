@@ -1,0 +1,484 @@
+#!/usr/bin/python3 -I
+"""MoonriseOS Updater: shows what an update will bring and any news that needs
+reading first, then runs a full update (never unattended, never partial),
+checks the boot menu afterwards and lists configuration files to review.
+Also: one-click cleanup that shows sizes first and removes only what is ticked."""
+import datetime
+import email.utils
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import urllib.request
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.environ.get("MOONRISE_PYTHONPATH", "/usr/lib/moonrise/python"))
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+from moonrise_apps import ui  # noqa: E402
+
+APP_ID = "org.moonrise.Updater"
+HELPER = "/usr/lib/moonrise/moonrise-update-helper"
+FEEDS = (("Arch Linux", "https://archlinux.org/feeds/news/"), ("CachyOS", "https://cachyos.org/rss.xml"))
+ENV = {"PATH": "/usr/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+BOOT_MIN_MB = 100
+
+
+class Step:
+    """Duck-typed row for ui.InstallView."""
+
+    def __init__(self, key, name, icon):
+        self.key, self.name, self.icon = key, name, icon
+
+
+UPDATE_STEPS = [Step("step:system", "System packages", "system-software-update-symbolic"),
+                Step("step:flatpak", "Flatpak apps", "application-x-executable-symbolic"),
+                Step("step:boot", "Boot menu check", "drive-harddisk-system-symbolic")]
+CLEAN_ITEMS = {"pkg-cache": ("Old package downloads", "folder-download-symbolic"),
+               "orphans": ("Packages nothing needs", "package-x-generic-symbolic"),
+               "journal": ("Old system logs (keeps the newest 200 MB)", "text-x-generic-symbolic")}
+
+
+def run(cmd, timeout=120):
+    try:
+        p = subprocess.run(cmd, env=ENV, capture_output=True, text=True, timeout=timeout)
+        return p.returncode, p.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, ""
+
+
+def human(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+
+
+def size_of(text):
+    """'12.5 MiB', '1.2G', '300 KiB' -> bytes."""
+    m = re.search(r"([\d.]+)\s*([KMGT]?)i?B?\b", text)
+    if not m:
+        return 0
+    return float(m.group(1)) * 1024 ** " KMGT".index(m.group(2) or " ")
+
+
+def last_full_update():
+    """Time of the last 'starting full system upgrade' in pacman.log."""
+    last = None
+    try:
+        with open("/var/log/pacman.log", errors="replace") as f:
+            for line in f:
+                if "starting full system upgrade" in line:
+                    last = line
+    except OSError:
+        return None
+    m = re.match(r"\[(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4})\]", last or "")
+    if not m:
+        return None
+    return datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S%z")
+
+
+def fetch_news(since):
+    """[(source, title, link, date)] newer than `since`, and [failed sources]."""
+    items, failed = [], []
+    for source, url in FEEDS:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "moonrise-updater"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                root = ET.fromstring(r.read(2_000_000))
+        except Exception:  # noqa: BLE001 - offline, reset, bad XML: all mean "could not check"
+            failed.append(source)
+            continue
+        for it in root.iter("item"):
+            title = (it.findtext("title") or "").strip()
+            link = (it.findtext("link") or "").strip()
+            try:
+                date = email.utils.parsedate_to_datetime(it.findtext("pubDate") or "")
+            except (TypeError, ValueError):
+                continue
+            if since is None:
+                since = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=30)
+            if date > since and link.startswith("https://"):
+                items.append((source, title, link, date))
+    return sorted(items, key=lambda i: i[3], reverse=True), failed
+
+
+def gnome_extension_warning(updates):
+    """Text if the update moves GNOME Shell to a new major version and an
+    enabled extension does not list it yet, else None."""
+    new = next((v for n, v in updates if n == "gnome-shell"), None)
+    if not new:
+        return None
+    rc, cur = run(["pacman", "-Q", "gnome-shell"])
+    cur = cur.split()[1] if rc == 0 and len(cur.split()) > 1 else ""
+    major = lambda v: v.split(":")[-1].split(".")[0]  # noqa: E731
+    if not cur or major(cur) == major(new):
+        return None
+    try:
+        enabled = Gio.Settings.new("org.gnome.shell").get_strv("enabled-extensions")
+    except Exception:  # noqa: BLE001
+        enabled = []
+    behind = []
+    for uuid in enabled:
+        for base in (os.path.expanduser("~/.local/share/gnome-shell/extensions"), "/usr/share/gnome-shell/extensions"):
+            md = os.path.join(base, uuid, "metadata.json")
+            if os.path.exists(md):
+                try:
+                    with open(md) as f:
+                        versions = [str(v) for v in json.load(f).get("shell-version", [])]
+                except (OSError, ValueError):
+                    versions = []
+                if major(new) not in versions:
+                    behind.append(uuid.split("@")[0])
+                break
+    if not behind:
+        return None
+    return (f"This update moves the desktop to GNOME {major(new)}. These extensions do not list it yet and "
+            f"will be switched off until they are updated: {', '.join(behind)}. The desktop keeps working "
+            "without them (Clean layout). You can also wait a few days and update later.")
+
+
+class Updater(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Updater", default_width=760, default_height=680)
+        ui.load_css()
+        self.updates, self.news, self.blockers = [], [], []
+        header = Adw.HeaderBar()
+        self.refresh_btn = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Check again")
+        self.refresh_btn.connect("clicked", lambda *_: self.check())
+        header.pack_start(self.refresh_btn)
+        clean = Gtk.Button(label="Clean Up…", tooltip_text="Free disk space")
+        clean.connect("clicked", lambda *_: self.open_cleanup())
+        header.pack_end(clean)
+
+        self.stack = ui.FadePushStack()
+        # Overview page
+        self.page = Adw.PreferencesPage()
+        self.status = Adw.StatusPage(icon_name="system-software-update-symbolic", title="Checking for updates…")
+        self.status.add_css_class("compact")
+        top = Adw.PreferencesGroup()
+        top.add(self.status)
+        self.page.add(top)
+        self.news_group = Adw.PreferencesGroup(title="News to read first",
+                                               description="Moonrise never runs commands from news posts. If a post says to do something by hand, do it before updating.")
+        self.warn_group = Adw.PreferencesGroup(title="Before you update")
+        self.list_group = Adw.PreferencesGroup(title="What will be updated")
+        for g in (self.news_group, self.warn_group, self.list_group):
+            self.page.add(g)
+        self.read_check = Gtk.CheckButton(label="I have read the news above")
+        self.read_check.connect("toggled", lambda *_: self.sync_button())
+        self.update_btn = Gtk.Button(label="Update Everything", sensitive=False)
+        self.update_btn.add_css_class("suggested-action")
+        self.update_btn.add_css_class("pill")
+        self.update_btn.connect("clicked", lambda *_: self.start_update())
+        bottom = Gtk.Box(spacing=12, margin_top=6, margin_bottom=12, margin_start=12, margin_end=12)
+        bottom.append(self.read_check)
+        bottom.append(Gtk.Box(hexpand=True))
+        bottom.append(self.update_btn)
+        overview = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.page.set_vexpand(True)
+        overview.append(self.page)
+        overview.append(bottom)
+        self.stack.add_named(overview, "overview")
+
+        # Progress page
+        self.progress = ui.InstallView(self.finished)
+        self.progress.on_message = self.on_message
+        self.stack.add_named(self.progress, "progress")
+
+        # Result page
+        self.result = Adw.StatusPage()
+        self.result_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.result_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
+        done_btn = Gtk.Button(label="Done", halign=Gtk.Align.CENTER, css_classes=["pill"])
+        done_btn.connect("clicked", lambda *_: self.back_to_overview())
+        self.result_box.append(self.result_list)
+        self.result_box.append(done_btn)
+        clamp = Adw.Clamp(maximum_size=600, child=self.result_box)
+        self.result.set_child(clamp)
+        self.stack.add_named(self.result, "result")
+
+        # Cleanup page
+        self.clean_page = Adw.PreferencesPage()
+        self.clean_group = Adw.PreferencesGroup(title="Free disk space",
+                                                description="Nothing is removed until you tick it and press Remove. Old snapshots are trimmed automatically (the newest 10 are kept).")
+        self.clean_page.add(self.clean_group)
+        self.clean_btn = Gtk.Button(label="Remove Ticked", sensitive=False, css_classes=["destructive-action", "pill"])
+        self.clean_btn.connect("clicked", lambda *_: self.confirm_cleanup())
+        back = Gtk.Button(label="Back", css_classes=["pill"])
+        back.connect("clicked", lambda *_: self.back_to_overview())
+        cb = Gtk.Box(spacing=12, margin_top=6, margin_bottom=12, margin_start=12, margin_end=12)
+        cb.append(back)
+        cb.append(Gtk.Box(hexpand=True))
+        cb.append(self.clean_btn)
+        cbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.clean_page.set_vexpand(True)
+        cbox.append(self.clean_page)
+        cbox.append(cb)
+        self.stack.add_named(cbox, "cleanup")
+
+        view = Adw.ToolbarView()
+        view.add_top_bar(header)
+        self.toasts = Adw.ToastOverlay(child=self.stack)
+        view.set_content(self.toasts)
+        self.set_content(view)
+        self.pacnew, self.boot = [], []
+        self.mode = "update"
+        self.has_updates = False
+        self.check()
+
+    # ---------------------------------------------------------------- check
+    def clear(self, group):
+        for row in getattr(group, "_rows", []):
+            group.remove(row)
+        group._rows = []
+
+    def add(self, group, row):
+        group.add(row)
+        group._rows = getattr(group, "_rows", []) + [row]
+
+    def check(self):
+        self.update_btn.set_sensitive(False)
+        self.refresh_btn.set_sensitive(False)
+        self.status.set_title("Checking for updates…")
+        self.status.set_description("Looking at Arch Linux and CachyOS for new packages and news.")
+        for g in (self.news_group, self.warn_group, self.list_group):
+            self.clear(g)
+        self.in_thread(self.gather, self.checked)
+
+    def gather(self):
+        rc, out = run(["checkupdates"], timeout=180)
+        updates = [(l.split()[0], l.split()[3]) for l in out.splitlines() if len(l.split()) >= 4] if rc == 0 else []
+        offline = rc not in (0, 2)
+        frc, fout = run(["flatpak", "remote-ls", "--updates", "--app", "--columns=application"], timeout=60)
+        flat = [l for l in fout.splitlines() if l.strip()] if frc == 0 else []
+        news, failed = fetch_news(last_full_update())
+        return updates, offline, flat, news, failed
+
+    def in_thread(self, work, done):
+        """Run work() off the main loop, then done(result) on it."""
+        def body():
+            result = work()
+            GLib.idle_add(lambda: done(result) and False)
+        threading.Thread(target=body, daemon=True).start()
+
+    def checked(self, result):
+        updates, offline, flat, news, failed = result
+        self.updates, self.news = updates, news
+        self.refresh_btn.set_sensitive(True)
+        n = len(updates) + len(flat)
+        if offline:
+            self.status.set_title("Could not check for updates")
+            self.status.set_description("Check the internet connection, then press the refresh button.")
+        elif n == 0:
+            self.status.set_title("Everything is up to date")
+            self.status.set_description("Nothing to install right now.")
+        else:
+            self.status.set_title(f"{n} update{'s' if n != 1 else ''} available")
+            self.status.set_description("A snapshot is taken before the update, so you can go back from the boot menu.")
+        # News
+        self.news_group.set_visible(bool(news) or bool(failed))
+        for source, title, link, date in news:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(title),
+                                subtitle=f"{source} · {date.astimezone().strftime('%d %b %Y')}")
+            btn = Gtk.Button(label="Read", valign=Gtk.Align.CENTER)
+            btn.connect("clicked", lambda _b, url=link: Gtk.UriLauncher.new(url).launch(self, None, None, None))
+            row.add_suffix(btn)
+            self.add(self.news_group, row)
+        for source in failed:
+            self.add(self.news_group, Adw.ActionRow(title=f"Could not read {source} news",
+                                                    subtitle="Check it yourself before updating if you can."))
+        self.read_check.set_visible(bool(news))
+        self.read_check.set_active(False)
+        # Warnings
+        warnings = []
+        free = None
+        if os.path.ismount("/boot"):
+            st = os.statvfs("/boot")
+            free = st.f_bavail * st.f_frsize // (1024 * 1024)
+        self.blockers = []
+        if free is not None and free < BOOT_MIN_MB:
+            self.blockers.append(f"Only {free} MB free on the boot partition. A kernel update needs about {BOOT_MIN_MB} MB.")
+        if os.path.exists("/var/lib/pacman/db.lck") and run(["pgrep", "-x", "pacman"])[0] != 0:
+            self.blockers.append("The package database is locked (left over from a crash or rollback). Run `moonrise check updates`.")
+        ext = gnome_extension_warning(updates)
+        if ext:
+            warnings.append(("dialog-warning-symbolic", "Desktop extensions", ext))
+        kern = [n for n, _ in updates if n.startswith("linux")]
+        if kern:
+            warnings.append(("system-reboot-symbolic", "Restart needed afterwards",
+                             "This update includes a new kernel (" + ", ".join(kern) + "). Restart when it is done."))
+        rc, out = run(["find", "/etc", "-xdev", "-name", "*.pacnew"])
+        pn = [l for l in out.splitlines() if l.startswith("/etc/")]
+        if pn:
+            warnings.append(("document-properties-symbolic", f"{len(pn)} settings file(s) waiting from an earlier update",
+                             "Compare with `sudo pacdiff`: " + ", ".join(pn)))
+        for b in self.blockers:
+            warnings.insert(0, ("dialog-error-symbolic", "Cannot update yet", b))
+        self.warn_group.set_visible(bool(warnings))
+        for icon, title, text in warnings:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(title), subtitle=GLib.markup_escape_text(text))
+            row.set_subtitle_lines(0)
+            row.add_prefix(Gtk.Image(icon_name=icon))
+            self.add(self.warn_group, row)
+        # List
+        self.list_group.set_visible(n > 0)
+        shown = updates[:200]
+        for name, ver in shown:
+            self.add(self.list_group, Adw.ActionRow(title=GLib.markup_escape_text(name), subtitle=GLib.markup_escape_text(ver)))
+        if len(updates) > len(shown):
+            self.add(self.list_group, Adw.ActionRow(title=f"and {len(updates) - len(shown)} more"))
+        for appid in flat:
+            self.add(self.list_group, Adw.ActionRow(title=GLib.markup_escape_text(appid), subtitle="Flatpak app"))
+        self.has_updates = n > 0
+        self.sync_button()
+
+    def sync_button(self):
+        ok = getattr(self, "has_updates", False) and not self.blockers
+        if self.news:
+            ok = ok and self.read_check.get_active()
+        self.update_btn.set_sensitive(ok)
+
+    # ---------------------------------------------------------------- update
+    def start_update(self):
+        self.mode = "update"
+        self.pacnew, self.boot = [], []
+        self.stack.push("progress")
+        self.progress.start("update", UPDATE_STEPS, "Updating", helper=HELPER, args=[])
+
+    def on_message(self, kind, text):
+        if kind == "pacnew":
+            self.pacnew.append(text)
+        elif kind == "boot":
+            status, _, msg = text.partition(" ")
+            self.boot.append((status, msg))
+
+    def finished(self, outcome):
+        self.clear_result()
+        if outcome == "cancelled":
+            self.back_to_overview()
+            self.toasts.add_toast(Adw.Toast(title="Cancelled. Nothing was changed.", timeout=4))
+            return
+        if self.mode == "cleanup":
+            self.back_to_overview()
+            msg = "Cleanup finished" if outcome == "ok" else "Cleanup did not finish; see Details"
+            self.toasts.add_toast(Adw.Toast(title=msg, timeout=5))
+            return
+        if outcome == "ok":
+            self.result.set_icon_name("object-select-symbolic")
+            self.result.set_title("Update finished")
+            kern = any(n.startswith("linux") for n, _ in self.updates)
+            self.result.set_description("Restart the computer to use the new kernel." if kern else "Everything is up to date.")
+        else:
+            self.result.set_icon_name("dialog-warning-symbolic")
+            self.result.set_title("The update did not finish")
+            self.result.set_description("Nothing is lost: a snapshot was taken before it started. "
+                                        "Open Details on the previous page, or run `moonrise report` and ask for help.")
+        for status, msg in self.boot:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(msg))
+            row.add_prefix(Gtk.Image(icon_name="object-select-symbolic" if status == "ok" else "dialog-error-symbolic"))
+            self.result_list.append(row)
+        for path in self.pacnew:
+            row = Adw.ActionRow(title=GLib.markup_escape_text(path),
+                                subtitle="New settings file from the update. Compare with `sudo pacdiff`.")
+            row.add_prefix(Gtk.Image(icon_name="document-properties-symbolic"))
+            self.result_list.append(row)
+        self.result_list.set_visible(bool(self.boot or self.pacnew))
+        self.stack.push("result")
+
+    def clear_result(self):
+        while (r := self.result_list.get_row_at_index(0)) is not None:
+            self.result_list.remove(r)
+
+    def back_to_overview(self):
+        self.stack.reset_history()
+        self.stack.push("overview")
+        self.check()
+
+    # ---------------------------------------------------------------- cleanup
+    def open_cleanup(self):
+        self.clear(self.clean_group)
+        self.clean_btn.set_sensitive(False)
+        self.ticks = {}
+        spinner_row = Adw.ActionRow(title="Measuring…")
+        spinner_row.add_suffix(Adw.Spinner())
+        self.add(self.clean_group, spinner_row)
+        self.stack.push("cleanup")
+        self.in_thread(self.measure, self.measured)
+
+    def measure(self):
+        out = {}
+        rc, a = run(["paccache", "-d", "-k", "1"])
+        rc2, b = run(["paccache", "-d", "-u", "-k", "0"])
+        size = sum(size_of(m) for m in re.findall(r"disk space saved: ([^)]*)\)", a + b))
+        out["pkg-cache"] = (size, "Keeps the newest copy of each installed package")
+        rc, names = run(["pacman", "-Qdtq"])
+        names = names.split()
+        size = 0
+        if names:
+            rc, info = run(["pacman", "-Qi", "--"] + names)
+            size = sum(size_of(m) for m in re.findall(r"Installed Size\s*:\s*(.+)", info))
+        out["orphans"] = (size, ", ".join(names[:12]) + (" …" if len(names) > 12 else "") if names else "None")
+        rc, j = run(["journalctl", "--disk-usage"])
+        used = size_of(j)
+        out["journal"] = (max(0, used - 200 * 1024 ** 2), f"Logs use {human(used)} now")
+        return out
+
+    def measured(self, data):
+        self.clear(self.clean_group)
+        for key, (name, icon) in CLEAN_ITEMS.items():
+            size, detail = data[key]
+            row = Adw.ActionRow(title=name, subtitle=GLib.markup_escape_text(detail))
+            row.set_subtitle_lines(2)
+            row.add_prefix(Gtk.Image(icon_name=icon))
+            row.add_suffix(Gtk.Label(label=human(size), css_classes=["dim-label"]))
+            check = Gtk.CheckButton(valign=Gtk.Align.CENTER, sensitive=size > 0)
+            check.connect("toggled", lambda c, k=key: self.tick(k, c.get_active()))
+            row.add_suffix(check)
+            row.set_activatable_widget(check)
+            self.add(self.clean_group, row)
+        self.sizes = {k: v[0] for k, v in data.items()}
+
+    def tick(self, key, on):
+        self.ticks[key] = on
+        n = [k for k, v in self.ticks.items() if v]
+        total = sum(self.sizes.get(k, 0) for k in n)
+        self.clean_btn.set_sensitive(bool(n))
+        self.clean_btn.set_label(f"Remove Ticked ({human(total)})" if n else "Remove Ticked")
+
+    def confirm_cleanup(self):
+        keys = [k for k in CLEAN_ITEMS if self.ticks.get(k)]
+        dlg = Adw.AlertDialog(heading="Remove these?",
+                              body="\n".join("• " + CLEAN_ITEMS[k][0] for k in keys) + "\n\nThis cannot be undone from the Updater.")
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("remove", "Remove")
+        dlg.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_default_response("cancel")
+        dlg.connect("response", lambda _d, r: r == "remove" and self.run_cleanup(keys))
+        dlg.present(self)
+
+    def run_cleanup(self, keys):
+        self.mode = "cleanup"
+        steps = [Step("clean:" + k, CLEAN_ITEMS[k][0], CLEAN_ITEMS[k][1]) for k in keys]
+        self.stack.push("progress")
+        self.progress.start("cleanup", steps, "Cleaning up", helper=HELPER, args=keys)
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+
+    def do_activate(self):
+        win = self.props.active_window or Updater(self)
+        win.present()
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv))

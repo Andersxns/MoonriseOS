@@ -1,0 +1,13 @@
+[Unit]
+Description=Create the Moonrise live session user
+Before=display-manager.service systemd-user-sessions.service
+ConditionPathExists=!/home/liveuser
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/useradd -m -c "Live session" -G wheel,audio,video,network,storage,lp -s /bin/bash liveuser
+ExecStart=/usr/bin/passwd -d liveuser
+
+[Install]
+WantedBy=multi-user.target

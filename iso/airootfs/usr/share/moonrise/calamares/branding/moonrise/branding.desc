@@ -1,0 +1,47 @@
+---
+# Moonrise installer branding: our logo, one flat accent (GNOME teal),
+# plenty of space and no promotional slideshow.
+componentName:  moonrise
+
+welcomeStyleCalamares:   false
+welcomeExpandingLogo:   false
+
+windowExpanding:    normal
+windowSize: 1080px,680px
+windowPlacement: center
+
+sidebar: qml
+navigation: widget
+
+strings:
+    productName:         "Moonrise"
+    shortProductName:    "Moonrise"
+    version:             "development build"
+    shortVersion:        "dev"
+    versionedName:       "Moonrise"
+    shortVersionedName:  "Moonrise"
+    bootloaderEntryName: "Moonrise"
+    productUrl:          ""
+    supportUrl:          ""
+    knownIssuesUrl:      ""
+    releaseNotesUrl:     ""
+    donateUrl:           ""
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "icon.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI:            2
+
+style:
+   SidebarBackground:        "#111630"
+   SidebarText:              "#ffffff"
+   SidebarTextCurrent:       "#ffffff"
+   SidebarBackgroundCurrent: "#2bb3c0"
+
+uploadServer :
+    type :    "none"
+    url :     ""
+    sizeLimit : -1

@@ -1,0 +1,2149 @@
+{
+ "verified_on": "2026-12-13",
+ "verified_means": "the package ID exists; install and launch are NOT tested",
+ "apps": [
+  {
+   "name": "Firefox",
+   "category": "Browsers",
+   "source": "arch",
+   "id": "firefox",
+   "verified": true
+  },
+  {
+   "name": "Firefox ESR",
+   "category": "Browsers",
+   "source": "aur",
+   "id": "firefox-esr-bin",
+   "verified": true
+  },
+  {
+   "name": "Brave",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "com.brave.Browser",
+   "verified": true,
+   "aur_fallback": "brave-bin"
+  },
+  {
+   "name": "Chromium",
+   "category": "Browsers",
+   "source": "arch",
+   "id": "chromium",
+   "verified": true
+  },
+  {
+   "name": "Google Chrome",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "com.google.Chrome",
+   "verified": true,
+   "aur_fallback": "google-chrome"
+  },
+  {
+   "name": "Microsoft Edge",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "com.microsoft.Edge",
+   "verified": true,
+   "aur_fallback": "microsoft-edge-stable-bin"
+  },
+  {
+   "name": "Vivaldi",
+   "category": "Browsers",
+   "source": "arch",
+   "id": "vivaldi",
+   "verified": true
+  },
+  {
+   "name": "LibreWolf",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "io.gitlab.librewolf-community",
+   "verified": true
+  },
+  {
+   "name": "Zen Browser",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "app.zen_browser.zen",
+   "verified": true
+  },
+  {
+   "name": "Floorp",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "one.ablaze.floorp",
+   "verified": true,
+   "aur_fallback": "floorp-bin"
+  },
+  {
+   "name": "Helium",
+   "category": "Browsers",
+   "source": "aur",
+   "id": "helium-browser-bin",
+   "verified": true
+  },
+  {
+   "name": "Ungoogled Chromium",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "io.github.ungoogled_software.ungoogled_chromium",
+   "verified": true
+  },
+  {
+   "name": "Tor Browser",
+   "category": "Browsers",
+   "source": "arch",
+   "id": "torbrowser-launcher",
+   "verified": true
+  },
+  {
+   "name": "Mullvad Browser",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "net.mullvad.MullvadBrowser",
+   "verified": true,
+   "aur_fallback": "mullvad-browser-bin"
+  },
+  {
+   "name": "Waterfox",
+   "category": "Browsers",
+   "source": "flathub",
+   "id": "net.waterfox.waterfox",
+   "verified": true,
+   "aur_fallback": "waterfox-bin"
+  },
+  {
+   "name": "qutebrowser",
+   "category": "Browsers",
+   "source": "arch",
+   "id": "qutebrowser",
+   "verified": true
+  },
+  {
+   "name": "Falkon",
+   "category": "Browsers",
+   "source": "arch",
+   "id": "falkon",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Discord",
+   "category": "Communication",
+   "source": "arch",
+   "id": "discord",
+   "verified": true
+  },
+  {
+   "name": "Vesktop",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "dev.vencord.Vesktop",
+   "verified": true
+  },
+  {
+   "name": "Dorion",
+   "category": "Communication",
+   "source": "aur",
+   "id": "dorion-bin",
+   "verified": true
+  },
+  {
+   "name": "WebCord",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "io.github.spacingbat3.webcord",
+   "verified": true
+  },
+  {
+   "name": "Signal",
+   "category": "Communication",
+   "source": "arch",
+   "id": "signal-desktop",
+   "verified": true
+  },
+  {
+   "name": "Telegram",
+   "category": "Communication",
+   "source": "arch",
+   "id": "telegram-desktop",
+   "verified": true
+  },
+  {
+   "name": "Element",
+   "category": "Communication",
+   "source": "arch",
+   "id": "element-desktop",
+   "verified": true
+  },
+  {
+   "name": "Slack",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "com.slack.Slack",
+   "verified": true
+  },
+  {
+   "name": "Teams for Linux",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "com.github.IsmaelMartinez.teams_for_linux",
+   "verified": true
+  },
+  {
+   "name": "Zoom",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "us.zoom.Zoom",
+   "verified": true
+  },
+  {
+   "name": "WhatsApp (ZapZap client, unofficial)",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "com.rtosta.zapzap",
+   "verified": true
+  },
+  {
+   "name": "Viber",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "com.viber.Viber",
+   "verified": true
+  },
+  {
+   "name": "Chatterino",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "com.chatterino.chatterino",
+   "verified": true
+  },
+  {
+   "name": "qTox",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "io.github.qtox.qTox",
+   "verified": true
+  },
+  {
+   "name": "TeamSpeak 3",
+   "category": "Communication",
+   "source": "arch",
+   "id": "teamspeak3",
+   "verified": true
+  },
+  {
+   "name": "TeamSpeak 6",
+   "category": "Communication",
+   "source": "flathub",
+   "id": "com.teamspeak.TeamSpeak",
+   "verified": true,
+   "aur_fallback": "teamspeak"
+  },
+  {
+   "name": "Mumble",
+   "category": "Communication",
+   "source": "arch",
+   "id": "mumble",
+   "verified": true
+  },
+  {
+   "name": "Fractal",
+   "category": "Communication",
+   "source": "arch",
+   "id": "fractal",
+   "verified": true
+  },
+  {
+   "name": "Nheko",
+   "category": "Communication",
+   "source": "arch",
+   "id": "nheko",
+   "verified": true
+  },
+  {
+   "name": "NeoChat",
+   "category": "Communication",
+   "source": "arch",
+   "id": "neochat",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Thunderbird",
+   "category": "Mail",
+   "source": "arch",
+   "id": "thunderbird",
+   "verified": true
+  },
+  {
+   "name": "Betterbird",
+   "category": "Mail",
+   "source": "aur",
+   "id": "betterbird-bin",
+   "verified": true
+  },
+  {
+   "name": "Geary",
+   "category": "Mail",
+   "source": "arch",
+   "id": "geary",
+   "verified": true
+  },
+  {
+   "name": "Evolution",
+   "category": "Mail",
+   "source": "arch",
+   "id": "evolution",
+   "verified": true
+  },
+  {
+   "name": "Mailspring",
+   "category": "Mail",
+   "source": "flathub",
+   "id": "com.getmailspring.Mailspring",
+   "verified": true
+  },
+  {
+   "name": "Claws Mail",
+   "category": "Mail",
+   "source": "arch",
+   "id": "claws-mail",
+   "verified": true
+  },
+  {
+   "name": "KMail",
+   "category": "Mail",
+   "source": "arch",
+   "id": "kmail",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Proton Mail",
+   "category": "Mail",
+   "source": "flathub",
+   "id": "me.proton.Mail",
+   "verified": true,
+   "aur_fallback": "proton-mail-bin"
+  },
+  {
+   "name": "Proton Mail Bridge",
+   "category": "Mail",
+   "source": "arch",
+   "id": "protonmail-bridge",
+   "verified": true
+  },
+  {
+   "name": "Git",
+   "category": "Development",
+   "source": "arch",
+   "id": "git",
+   "verified": true
+  },
+  {
+   "name": "GitHub CLI",
+   "category": "Development",
+   "source": "arch",
+   "id": "github-cli",
+   "verified": true
+  },
+  {
+   "name": "GitHub Desktop",
+   "category": "Development",
+   "source": "flathub",
+   "id": "io.github.shiftey.Desktop",
+   "verified": true
+  },
+  {
+   "name": "Lazygit",
+   "category": "Development",
+   "source": "arch",
+   "id": "lazygit",
+   "verified": true
+  },
+  {
+   "name": "VS Code (open-source build)",
+   "category": "Development",
+   "source": "arch",
+   "id": "code",
+   "verified": true
+  },
+  {
+   "name": "VS Code (Microsoft)",
+   "category": "Development",
+   "source": "flathub",
+   "id": "com.visualstudio.code",
+   "verified": true,
+   "aur_fallback": "visual-studio-code-bin"
+  },
+  {
+   "name": "VSCodium",
+   "category": "Development",
+   "source": "flathub",
+   "id": "com.vscodium.codium",
+   "verified": true,
+   "aur_fallback": "vscodium-bin"
+  },
+  {
+   "name": "Cursor",
+   "category": "Development",
+   "source": "aur",
+   "id": "cursor-bin",
+   "verified": true
+  },
+  {
+   "name": "Zed",
+   "category": "Development",
+   "source": "arch",
+   "id": "zed",
+   "verified": true
+  },
+  {
+   "name": "Sublime Text",
+   "category": "Development",
+   "source": "flathub",
+   "id": "com.sublimehq.SublimeText",
+   "verified": true
+  },
+  {
+   "name": "Neovim",
+   "category": "Development",
+   "source": "arch",
+   "id": "neovim",
+   "verified": true
+  },
+  {
+   "name": "Vim",
+   "category": "Development",
+   "source": "arch",
+   "id": "vim",
+   "verified": true
+  },
+  {
+   "name": "Emacs",
+   "category": "Development",
+   "source": "arch",
+   "id": "emacs",
+   "verified": true
+  },
+  {
+   "name": "GNOME Builder",
+   "category": "Development",
+   "source": "arch",
+   "id": "gnome-builder",
+   "verified": true
+  },
+  {
+   "name": "Qt Creator",
+   "category": "Development",
+   "source": "arch",
+   "id": "qtcreator",
+   "verified": true
+  },
+  {
+   "name": "Kate",
+   "category": "Development",
+   "source": "arch",
+   "id": "kate",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "KDevelop",
+   "category": "Development",
+   "source": "arch",
+   "id": "kdevelop",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "JetBrains Toolbox",
+   "category": "Development",
+   "source": "aur",
+   "id": "jetbrains-toolbox",
+   "verified": true
+  },
+  {
+   "name": "PyCharm Community",
+   "category": "Development",
+   "source": "arch",
+   "id": "pycharm-community-edition",
+   "verified": true
+  },
+  {
+   "name": "Codex CLI",
+   "category": "Development",
+   "source": "arch",
+   "id": "openai-codex",
+   "verified": true
+  },
+  {
+   "name": "OpenCode",
+   "category": "Development",
+   "source": "arch",
+   "id": "opencode",
+   "verified": true
+  },
+  {
+   "name": "Unity Hub",
+   "category": "Development",
+   "source": "flathub",
+   "id": "com.unity.UnityHub",
+   "verified": true,
+   "aur_fallback": "unityhub"
+  },
+  {
+   "name": "Godot",
+   "category": "Development",
+   "source": "arch",
+   "id": "godot",
+   "verified": true
+  },
+  {
+   "name": "Docker",
+   "category": "Development",
+   "source": "arch",
+   "id": "docker",
+   "verified": true,
+   "note": "Enable the service after install"
+  },
+  {
+   "name": "Docker Compose",
+   "category": "Development",
+   "source": "arch",
+   "id": "docker-compose",
+   "verified": true
+  },
+  {
+   "name": "Podman",
+   "category": "Development",
+   "source": "arch",
+   "id": "podman",
+   "verified": true
+  },
+  {
+   "name": "Distrobox",
+   "category": "Development",
+   "source": "arch",
+   "id": "distrobox",
+   "verified": true
+  },
+  {
+   "name": "BoxBuddy",
+   "category": "Development",
+   "source": "flathub",
+   "id": "io.github.dvlv.boxbuddyrs",
+   "verified": true
+  },
+  {
+   "name": "Ollama",
+   "category": "Development",
+   "source": "arch",
+   "id": "ollama",
+   "verified": true
+  },
+  {
+   "name": "CMake",
+   "category": "Development",
+   "source": "arch",
+   "id": "cmake",
+   "verified": true
+  },
+  {
+   "name": "Go",
+   "category": "Development",
+   "source": "arch",
+   "id": "go",
+   "verified": true
+  },
+  {
+   "name": "Rust (rustup)",
+   "category": "Development",
+   "source": "arch",
+   "id": "rustup",
+   "verified": true
+  },
+  {
+   "name": "Python",
+   "category": "Development",
+   "source": "arch",
+   "id": "python",
+   "verified": true
+  },
+  {
+   "name": "uv",
+   "category": "Development",
+   "source": "arch",
+   "id": "uv",
+   "verified": true
+  },
+  {
+   "name": "Node.js",
+   "category": "Development",
+   "source": "arch",
+   "id": "nodejs",
+   "verified": true
+  },
+  {
+   "name": "Node.js LTS",
+   "category": "Development",
+   "source": "arch",
+   "id": "nodejs-lts-krypton",
+   "verified": true
+  },
+  {
+   "name": "fnm",
+   "category": "Development",
+   "source": "aur",
+   "id": "fnm-bin",
+   "verified": true
+  },
+  {
+   "name": "pnpm",
+   "category": "Development",
+   "source": "arch",
+   "id": "pnpm",
+   "verified": true
+  },
+  {
+   "name": "Yarn",
+   "category": "Development",
+   "source": "arch",
+   "id": "yarn",
+   "verified": true
+  },
+  {
+   "name": "Ruby",
+   "category": "Development",
+   "source": "arch",
+   "id": "ruby",
+   "verified": true
+  },
+  {
+   "name": "Lua",
+   "category": "Development",
+   "source": "arch",
+   "id": "lua",
+   "verified": true
+  },
+  {
+   "name": "Java 8",
+   "category": "Development",
+   "source": "arch",
+   "id": "jdk8-openjdk",
+   "verified": true
+  },
+  {
+   "name": "Java 21",
+   "category": "Development",
+   "source": "arch",
+   "id": "jdk21-openjdk",
+   "verified": true
+  },
+  {
+   "name": "Java 25",
+   "category": "Development",
+   "source": "arch",
+   "id": "jdk25-openjdk",
+   "verified": true
+  },
+  {
+   "name": ".NET SDK",
+   "category": "Development",
+   "source": "arch",
+   "id": "dotnet-sdk",
+   "verified": true
+  },
+  {
+   "name": "PowerShell",
+   "category": "Development",
+   "source": "aur",
+   "id": "powershell-bin",
+   "verified": true
+  },
+  {
+   "name": "Starship",
+   "category": "Development",
+   "source": "arch",
+   "id": "starship",
+   "verified": true
+  },
+  {
+   "name": "Oh My Posh",
+   "category": "Development",
+   "source": "aur",
+   "id": "oh-my-posh-bin",
+   "verified": true
+  },
+  {
+   "name": "Hugo",
+   "category": "Development",
+   "source": "arch",
+   "id": "hugo",
+   "verified": true
+  },
+  {
+   "name": "Bruno",
+   "category": "Development",
+   "source": "flathub",
+   "id": "com.usebruno.Bruno",
+   "verified": true
+  },
+  {
+   "name": "Postman",
+   "category": "Development",
+   "source": "flathub",
+   "id": "com.getpostman.Postman",
+   "verified": true
+  },
+  {
+   "name": "Vagrant",
+   "category": "Development",
+   "source": "aur",
+   "id": "vagrant",
+   "verified": true
+  },
+  {
+   "name": "Ansible",
+   "category": "Development",
+   "source": "arch",
+   "id": "ansible",
+   "verified": true
+  },
+  {
+   "name": "Terraform",
+   "category": "Development",
+   "source": "arch",
+   "id": "terraform",
+   "verified": true
+  },
+  {
+   "name": "Cockpit",
+   "category": "Development",
+   "source": "arch",
+   "id": "cockpit",
+   "verified": true
+  },
+  {
+   "name": "ImHex",
+   "category": "Development",
+   "source": "flathub",
+   "id": "net.werwolv.ImHex",
+   "verified": true
+  },
+  {
+   "name": "Steam",
+   "category": "Games",
+   "source": "arch",
+   "id": "steam",
+   "verified": true,
+   "note": "Needs the multilib repo enabled"
+  },
+  {
+   "name": "Heroic (Epic, GOG, Amazon)",
+   "category": "Games",
+   "source": "flathub",
+   "id": "com.heroicgameslauncher.hgl",
+   "verified": true
+  },
+  {
+   "name": "Lutris",
+   "category": "Games",
+   "source": "arch",
+   "id": "lutris",
+   "verified": true
+  },
+  {
+   "name": "Bottles",
+   "category": "Games",
+   "source": "flathub",
+   "id": "com.usebottles.bottles",
+   "verified": true
+  },
+  {
+   "name": "Prism Launcher",
+   "category": "Games",
+   "source": "arch",
+   "id": "prismlauncher",
+   "verified": true
+  },
+  {
+   "name": "Modrinth App",
+   "category": "Games",
+   "source": "flathub",
+   "id": "com.modrinth.ModrinthApp",
+   "verified": true
+  },
+  {
+   "name": "CurseForge",
+   "category": "Games",
+   "source": "aur",
+   "id": "curseforge",
+   "verified": true
+  },
+  {
+   "name": "Sober (Roblox)",
+   "category": "Games",
+   "source": "flathub",
+   "id": "org.vinegarhq.Sober",
+   "verified": true,
+   "note": "Unofficial way to run Roblox"
+  },
+  {
+   "name": "Itch.io",
+   "category": "Games",
+   "source": "flathub",
+   "id": "io.itch.itch",
+   "verified": true
+  },
+  {
+   "name": "RetroArch",
+   "category": "Games",
+   "source": "arch",
+   "id": "retroarch",
+   "verified": true
+  },
+  {
+   "name": "ES-DE",
+   "category": "Games",
+   "source": "aur",
+   "id": "emulationstation-de",
+   "verified": true
+  },
+  {
+   "name": "Dolphin Emulator",
+   "category": "Games",
+   "source": "arch",
+   "id": "dolphin-emu",
+   "verified": true
+  },
+  {
+   "name": "Cemu",
+   "category": "Games",
+   "source": "flathub",
+   "id": "info.cemu.Cemu",
+   "verified": true
+  },
+  {
+   "name": "Cartridges",
+   "category": "Games",
+   "source": "arch",
+   "id": "cartridges",
+   "verified": true
+  },
+  {
+   "name": "GeForce NOW",
+   "category": "Games",
+   "source": "manual",
+   "id": null,
+   "verified": false,
+   "note": "Official NVIDIA Linux app is distributed outside these repos; link to NVIDIA and verify"
+  },
+  {
+   "name": "MangoHud",
+   "category": "Games",
+   "source": "arch",
+   "id": "mangohud",
+   "verified": true
+  },
+  {
+   "name": "GOverlay",
+   "category": "Games",
+   "source": "arch",
+   "id": "goverlay",
+   "verified": true
+  },
+  {
+   "name": "Gamescope",
+   "category": "Games",
+   "source": "arch",
+   "id": "gamescope",
+   "verified": true
+  },
+  {
+   "name": "ProtonPlus",
+   "category": "Games",
+   "source": "flathub",
+   "id": "com.vysp3r.ProtonPlus",
+   "verified": true
+  },
+  {
+   "name": "ProtonUp-Qt",
+   "category": "Games",
+   "source": "flathub",
+   "id": "net.davidotek.pupgui2",
+   "verified": true
+  },
+  {
+   "name": "Moonlight",
+   "category": "Games",
+   "source": "flathub",
+   "id": "com.moonlight_stream.Moonlight",
+   "verified": true
+  },
+  {
+   "name": "Sunshine",
+   "category": "Games",
+   "source": "flathub",
+   "id": "dev.lizardbyte.app.Sunshine",
+   "verified": true
+  },
+  {
+   "name": "SuperTuxKart",
+   "category": "Games",
+   "source": "arch",
+   "id": "supertuxkart",
+   "verified": true
+  },
+  {
+   "name": "SuperTux",
+   "category": "Games",
+   "source": "arch",
+   "id": "supertux",
+   "verified": true
+  },
+  {
+   "name": "0 A.D.",
+   "category": "Games",
+   "source": "arch",
+   "id": "0ad",
+   "verified": true
+  },
+  {
+   "name": "Xonotic",
+   "category": "Games",
+   "source": "arch",
+   "id": "xonotic",
+   "verified": true
+  },
+  {
+   "name": "Hedgewars",
+   "category": "Games",
+   "source": "arch",
+   "id": "hedgewars",
+   "verified": true
+  },
+  {
+   "name": "Teeworlds",
+   "category": "Games",
+   "source": "arch",
+   "id": "teeworlds",
+   "verified": true
+  },
+  {
+   "name": "Extreme Tux Racer",
+   "category": "Games",
+   "source": "aur",
+   "id": "extremetuxracer",
+   "verified": true
+  },
+  {
+   "name": "Mahjongg",
+   "category": "Games",
+   "source": "arch",
+   "id": "kmahjongg",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "AisleRiot Solitaire",
+   "category": "Games",
+   "source": "arch",
+   "id": "aisleriot",
+   "verified": true
+  },
+  {
+   "name": "GIMP",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "gimp",
+   "verified": true
+  },
+  {
+   "name": "Krita",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "krita",
+   "verified": true
+  },
+  {
+   "name": "Inkscape",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "inkscape",
+   "verified": true
+  },
+  {
+   "name": "Blender",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "blender",
+   "verified": true
+  },
+  {
+   "name": "darktable",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "darktable",
+   "verified": true
+  },
+  {
+   "name": "digiKam",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "digikam",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Pinta (Paint.NET replacement)",
+   "category": "Graphics and 3D",
+   "source": "flathub",
+   "id": "com.github.PintaProject.Pinta",
+   "verified": true
+  },
+  {
+   "name": "MyPaint",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "mypaint",
+   "verified": true
+  },
+  {
+   "name": "KolourPaint",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "kolourpaint",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "FreeCAD",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "freecad",
+   "verified": true
+  },
+  {
+   "name": "LibreCAD",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "librecad",
+   "verified": true
+  },
+  {
+   "name": "KiCad",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "kicad",
+   "verified": true
+  },
+  {
+   "name": "Sweet Home 3D",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "sweethome3d",
+   "verified": true
+  },
+  {
+   "name": "Pencil2D",
+   "category": "Graphics and 3D",
+   "source": "flathub",
+   "id": "org.pencil2d.Pencil2D",
+   "verified": true
+  },
+  {
+   "name": "Synfig Studio",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "synfigstudio",
+   "verified": true
+  },
+  {
+   "name": "OpenToonz",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "opentoonz",
+   "verified": true
+  },
+  {
+   "name": "Luminance HDR",
+   "category": "Graphics and 3D",
+   "source": "flathub",
+   "id": "net.sourceforge.qtpfsgui.LuminanceHDR",
+   "verified": true
+  },
+  {
+   "name": "FontForge",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "fontforge",
+   "verified": true
+  },
+  {
+   "name": "Loupe (image viewer)",
+   "category": "Graphics and 3D",
+   "source": "arch",
+   "id": "loupe",
+   "verified": true
+  },
+  {
+   "name": "nomacs",
+   "category": "Graphics and 3D",
+   "source": "flathub",
+   "id": "org.nomacs.ImageLounge",
+   "verified": true
+  },
+  {
+   "name": "Spotify",
+   "category": "Audio",
+   "source": "flathub",
+   "id": "com.spotify.Client",
+   "verified": true
+  },
+  {
+   "name": "Strawberry",
+   "category": "Audio",
+   "source": "arch",
+   "id": "strawberry",
+   "verified": true
+  },
+  {
+   "name": "Lollypop",
+   "category": "Audio",
+   "source": "flathub",
+   "id": "org.gnome.Lollypop",
+   "verified": true
+  },
+  {
+   "name": "Amberol",
+   "category": "Audio",
+   "source": "arch",
+   "id": "amberol",
+   "verified": true
+  },
+  {
+   "name": "Audacious",
+   "category": "Audio",
+   "source": "arch",
+   "id": "audacious",
+   "verified": true
+  },
+  {
+   "name": "Elisa",
+   "category": "Audio",
+   "source": "arch",
+   "id": "elisa",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Feishin",
+   "category": "Audio",
+   "source": "flathub",
+   "id": "org.jeffvli.feishin",
+   "verified": true
+  },
+  {
+   "name": "Easy Effects",
+   "category": "Audio",
+   "source": "arch",
+   "id": "easyeffects",
+   "verified": true
+  },
+  {
+   "name": "Audacity",
+   "category": "Audio",
+   "source": "arch",
+   "id": "audacity",
+   "verified": true
+  },
+  {
+   "name": "Tenacity",
+   "category": "Audio",
+   "source": "flathub",
+   "id": "org.tenacityaudio.Tenacity",
+   "verified": true
+  },
+  {
+   "name": "Ardour",
+   "category": "Audio",
+   "source": "arch",
+   "id": "ardour",
+   "verified": true
+  },
+  {
+   "name": "LMMS",
+   "category": "Audio",
+   "source": "arch",
+   "id": "lmms",
+   "verified": true
+  },
+  {
+   "name": "Mixxx",
+   "category": "Audio",
+   "source": "arch",
+   "id": "mixxx",
+   "verified": true
+  },
+  {
+   "name": "MuseScore",
+   "category": "Audio",
+   "source": "arch",
+   "id": "musescore",
+   "verified": true
+  },
+  {
+   "name": "KWave",
+   "category": "Audio",
+   "source": "arch",
+   "id": "kwave",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "VLC",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "vlc",
+   "verified": true
+  },
+  {
+   "name": "mpv",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "mpv",
+   "verified": true
+  },
+  {
+   "name": "Celluloid",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "celluloid",
+   "verified": true
+  },
+  {
+   "name": "Haruna",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "haruna",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "SMPlayer",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "smplayer",
+   "verified": true
+  },
+  {
+   "name": "Dragon Player",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "dragon",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "OBS Studio",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "obs-studio",
+   "verified": true
+  },
+  {
+   "name": "Kdenlive",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "kdenlive",
+   "verified": true
+  },
+  {
+   "name": "Shotcut",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "shotcut",
+   "verified": true
+  },
+  {
+   "name": "Pitivi",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "pitivi",
+   "verified": true
+  },
+  {
+   "name": "HandBrake",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "handbrake",
+   "verified": true
+  },
+  {
+   "name": "Kodi",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "kodi",
+   "verified": true
+  },
+  {
+   "name": "Jellyfin Desktop",
+   "category": "Video and media",
+   "source": "flathub",
+   "id": "org.jellyfin.JellyfinDesktop",
+   "verified": true
+  },
+  {
+   "name": "Jellyfin Server",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "jellyfin-server",
+   "verified": true
+  },
+  {
+   "name": "Plex Desktop",
+   "category": "Video and media",
+   "source": "flathub",
+   "id": "tv.plex.PlexDesktop",
+   "verified": true
+  },
+  {
+   "name": "Plex Media Server",
+   "category": "Video and media",
+   "source": "aur",
+   "id": "plex-media-server",
+   "verified": true
+  },
+  {
+   "name": "FreeTube",
+   "category": "Video and media",
+   "source": "flathub",
+   "id": "io.freetubeapp.FreeTube",
+   "verified": true
+  },
+  {
+   "name": "Hypnotix",
+   "category": "Video and media",
+   "source": "aur",
+   "id": "hypnotix-git",
+   "verified": true
+  },
+  {
+   "name": "Shortwave",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "shortwave",
+   "verified": true
+  },
+  {
+   "name": "Converseen",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "converseen",
+   "verified": true
+  },
+  {
+   "name": "Sound Converter",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "soundconverter",
+   "verified": true
+  },
+  {
+   "name": "MediaElch",
+   "category": "Video and media",
+   "source": "manual",
+   "id": null,
+   "verified": false,
+   "note": "Listed by CachyOS; no AUR or Flathub ID confirmed. Verify"
+  },
+  {
+   "name": "Kid3",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "kid3",
+   "verified": true
+  },
+  {
+   "name": "EasyTAG",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "easytag",
+   "verified": true
+  },
+  {
+   "name": "K3b",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "k3b",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Calibre",
+   "category": "Video and media",
+   "source": "arch",
+   "id": "calibre",
+   "verified": true
+  },
+  {
+   "name": "LibreOffice (latest)",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "libreoffice-fresh",
+   "verified": true
+  },
+  {
+   "name": "LibreOffice (stable)",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "libreoffice-still",
+   "verified": true
+  },
+  {
+   "name": "ONLYOFFICE",
+   "category": "Office and documents",
+   "source": "flathub",
+   "id": "org.onlyoffice.desktopeditors",
+   "verified": true
+  },
+  {
+   "name": "Calligra",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "calligra",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "AbiWord",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "abiword",
+   "verified": true
+  },
+  {
+   "name": "Gnumeric",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "gnumeric",
+   "verified": true
+  },
+  {
+   "name": "Papers (PDF viewer)",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "papers",
+   "verified": true
+  },
+  {
+   "name": "Okular",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "okular",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "PDF Arranger (PDFsam replacement)",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "pdfarranger",
+   "verified": true
+  },
+  {
+   "name": "Obsidian",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "obsidian",
+   "verified": true
+  },
+  {
+   "name": "Joplin",
+   "category": "Office and documents",
+   "source": "flathub",
+   "id": "net.cozic.joplin_desktop",
+   "verified": true
+  },
+  {
+   "name": "QOwnNotes",
+   "category": "Office and documents",
+   "source": "flathub",
+   "id": "org.qownnotes.QOwnNotes",
+   "verified": true
+  },
+  {
+   "name": "Simplenote",
+   "category": "Office and documents",
+   "source": "aur",
+   "id": "simplenote-electron-bin",
+   "verified": true
+  },
+  {
+   "name": "Xournal++",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "xournalpp",
+   "verified": true
+  },
+  {
+   "name": "Rnote",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "rnote",
+   "verified": true
+  },
+  {
+   "name": "Zotero",
+   "category": "Office and documents",
+   "source": "flathub",
+   "id": "org.zotero.Zotero",
+   "verified": true
+  },
+  {
+   "name": "NAPS2 (scanner)",
+   "category": "Office and documents",
+   "source": "flathub",
+   "id": "com.naps2.Naps2",
+   "verified": true
+  },
+  {
+   "name": "GnuCash",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "gnucash",
+   "verified": true
+  },
+  {
+   "name": "KMyMoney",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "kmymoney",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Skrooge",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "skrooge",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "HomeBank",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "homebank",
+   "verified": true
+  },
+  {
+   "name": "GNOME Calendar",
+   "category": "Office and documents",
+   "source": "arch",
+   "id": "gnome-calendar",
+   "verified": true
+  },
+  {
+   "name": "qBittorrent",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "qbittorrent",
+   "verified": true
+  },
+  {
+   "name": "Deluge",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "deluge-gtk",
+   "verified": true
+  },
+  {
+   "name": "FreeDownloadManager",
+   "category": "Internet, sync and self-hosting",
+   "source": "aur",
+   "id": "freedownloadmanager",
+   "verified": true
+  },
+  {
+   "name": "JDownloader 2",
+   "category": "Internet, sync and self-hosting",
+   "source": "flathub",
+   "id": "org.jdownloader.JDownloader",
+   "verified": true
+  },
+  {
+   "name": "Xtreme Download Manager",
+   "category": "Internet, sync and self-hosting",
+   "source": "aur",
+   "id": "xdman",
+   "verified": true
+  },
+  {
+   "name": "AB Download Manager",
+   "category": "Internet, sync and self-hosting",
+   "source": "aur",
+   "id": "ab-download-manager-bin",
+   "verified": true
+  },
+  {
+   "name": "FileZilla",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "filezilla",
+   "verified": true
+  },
+  {
+   "name": "PuTTY",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "putty",
+   "verified": true
+  },
+  {
+   "name": "Remmina",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "remmina",
+   "verified": true
+  },
+  {
+   "name": "LocalSend",
+   "category": "Internet, sync and self-hosting",
+   "source": "flathub",
+   "id": "org.localsend.localsend_app",
+   "verified": true
+  },
+  {
+   "name": "Warpinator",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "warpinator",
+   "verified": true
+  },
+  {
+   "name": "Syncthing",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "syncthing",
+   "verified": true
+  },
+  {
+   "name": "Nextcloud",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "nextcloud-client",
+   "verified": true
+  },
+  {
+   "name": "Dropbox",
+   "category": "Internet, sync and self-hosting",
+   "source": "flathub",
+   "id": "com.dropbox.Client",
+   "verified": true
+  },
+  {
+   "name": "Google Drive (GNOME Online Accounts)",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "gnome-online-accounts",
+   "verified": true
+  },
+  {
+   "name": "Proton Drive",
+   "category": "Internet, sync and self-hosting",
+   "source": "manual",
+   "id": null,
+   "verified": false,
+   "note": "No official Linux client confirmed; link to the web app"
+  },
+  {
+   "name": "GSConnect (KDE Connect for GNOME)",
+   "category": "Internet, sync and self-hosting",
+   "source": "aur",
+   "id": "gnome-shell-extension-gsconnect",
+   "verified": true,
+   "note": "GNOME Shell extension"
+  },
+  {
+   "name": "KDE Connect",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "kdeconnect",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Deskflow",
+   "category": "Internet, sync and self-hosting",
+   "source": "flathub",
+   "id": "org.deskflow.deskflow",
+   "verified": true
+  },
+  {
+   "name": "AnyDesk",
+   "category": "Internet, sync and self-hosting",
+   "source": "flathub",
+   "id": "com.anydesk.Anydesk",
+   "verified": true
+  },
+  {
+   "name": "TeamViewer",
+   "category": "Internet, sync and self-hosting",
+   "source": "aur",
+   "id": "teamviewer",
+   "verified": true
+  },
+  {
+   "name": "Parsec",
+   "category": "Internet, sync and self-hosting",
+   "source": "flathub",
+   "id": "com.parsecgaming.parsec",
+   "verified": true
+  },
+  {
+   "name": "TigerVNC",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "tigervnc",
+   "verified": true
+  },
+  {
+   "name": "scrcpy",
+   "category": "Internet, sync and self-hosting",
+   "source": "arch",
+   "id": "scrcpy",
+   "verified": true
+  },
+  {
+   "name": "KeePassXC",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "keepassxc",
+   "verified": true
+  },
+  {
+   "name": "Bitwarden",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "bitwarden",
+   "verified": true
+  },
+  {
+   "name": "1Password",
+   "category": "Security and privacy",
+   "source": "flathub",
+   "id": "com.onepassword.OnePassword",
+   "verified": true,
+   "aur_fallback": "1password"
+  },
+  {
+   "name": "Proton Pass",
+   "category": "Security and privacy",
+   "source": "flathub",
+   "id": "me.proton.Pass",
+   "verified": true,
+   "aur_fallback": "proton-pass-bin"
+  },
+  {
+   "name": "Proton Authenticator",
+   "category": "Security and privacy",
+   "source": "aur",
+   "id": "proton-authenticator-bin",
+   "verified": true
+  },
+  {
+   "name": "Ente Auth",
+   "category": "Security and privacy",
+   "source": "flathub",
+   "id": "io.ente.auth",
+   "verified": true
+  },
+  {
+   "name": "Proton VPN",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "proton-vpn-gtk-app",
+   "verified": true
+  },
+  {
+   "name": "Mullvad VPN",
+   "category": "Security and privacy",
+   "source": "aur",
+   "id": "mullvad-vpn-bin",
+   "verified": true
+  },
+  {
+   "name": "Tailscale",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "tailscale",
+   "verified": true
+  },
+  {
+   "name": "NetBird",
+   "category": "Security and privacy",
+   "source": "aur",
+   "id": "netbird",
+   "verified": true
+  },
+  {
+   "name": "OpenVPN",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "openvpn",
+   "verified": true
+  },
+  {
+   "name": "WireGuard tools",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "wireguard-tools",
+   "verified": true
+  },
+  {
+   "name": "Cloudflare WARP",
+   "category": "Security and privacy",
+   "source": "aur",
+   "id": "cloudflare-warp-bin",
+   "verified": true
+  },
+  {
+   "name": "VeraCrypt",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "veracrypt",
+   "verified": true
+  },
+  {
+   "name": "Kleopatra",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "kleopatra",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "Nmap",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "nmap",
+   "verified": true
+  },
+  {
+   "name": "Wireshark",
+   "category": "Security and privacy",
+   "source": "arch",
+   "id": "wireshark-qt",
+   "verified": true,
+   "note": "Capture needs the user in the wireshark group"
+  },
+  {
+   "name": "Angry IP Scanner",
+   "category": "Security and privacy",
+   "source": "aur",
+   "id": "ipscan",
+   "verified": true
+  },
+  {
+   "name": "GNOME Tweaks",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "gnome-tweaks",
+   "verified": true
+  },
+  {
+   "name": "Extension Manager",
+   "category": "System and hardware",
+   "source": "flathub",
+   "id": "com.mattjakeman.ExtensionManager",
+   "verified": true
+  },
+  {
+   "name": "Flatseal",
+   "category": "System and hardware",
+   "source": "flathub",
+   "id": "com.github.tchx84.Flatseal",
+   "verified": true
+  },
+  {
+   "name": "Warehouse",
+   "category": "System and hardware",
+   "source": "flathub",
+   "id": "io.github.flattool.Warehouse",
+   "verified": true
+  },
+  {
+   "name": "Gear Lever (AppImages)",
+   "category": "System and hardware",
+   "source": "flathub",
+   "id": "it.mijorus.gearlever",
+   "verified": true
+  },
+  {
+   "name": "Mission Center",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "mission-center",
+   "verified": true
+  },
+  {
+   "name": "Resources",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "resources",
+   "verified": true
+  },
+  {
+   "name": "btop",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "btop",
+   "verified": true
+  },
+  {
+   "name": "nvtop",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "nvtop",
+   "verified": true
+  },
+  {
+   "name": "amdgpu_top",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "amdgpu_top",
+   "verified": true
+  },
+  {
+   "name": "LACT (GPU control)",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "lact",
+   "verified": true
+  },
+  {
+   "name": "CoolerControl",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "coolercontrol",
+   "verified": true
+  },
+  {
+   "name": "OpenRGB",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "openrgb",
+   "verified": true
+  },
+  {
+   "name": "OpenLinkHub",
+   "category": "System and hardware",
+   "source": "aur",
+   "id": "openlinkhub-bin",
+   "verified": true
+  },
+  {
+   "name": "ROG Control Center",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "rog-control-center",
+   "verified": true
+  },
+  {
+   "name": "Piper (gaming mice)",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "piper",
+   "verified": true
+  },
+  {
+   "name": "Solaar (Logitech)",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "solaar",
+   "verified": true
+  },
+  {
+   "name": "CPU-X",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "cpu-x",
+   "verified": true
+  },
+  {
+   "name": "GParted",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "gparted",
+   "verified": true
+  },
+  {
+   "name": "KDiskMark",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "kdiskmark",
+   "verified": true
+  },
+  {
+   "name": "OCCT (stress test)",
+   "category": "System and hardware",
+   "source": "manual",
+   "id": null,
+   "verified": false,
+   "note": "In CachyOS list, but Arch extra \"occt\" is an unrelated CAD library. Verify the right package"
+  },
+  {
+   "name": "Disk Usage Analyzer",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "baobab",
+   "verified": true
+  },
+  {
+   "name": "Filelight",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "filelight",
+   "verified": true,
+   "pulls_kde_libraries": true
+  },
+  {
+   "name": "BleachBit",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "bleachbit",
+   "verified": true
+  },
+  {
+   "name": "Btrfs Assistant",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "btrfs-assistant",
+   "verified": true
+  },
+  {
+   "name": "Snapper",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "snapper",
+   "verified": true
+  },
+  {
+   "name": "Timeshift",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "timeshift",
+   "verified": true
+  },
+  {
+   "name": "Pika Backup",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "pika-backup",
+   "verified": true
+  },
+  {
+   "name": "Impression (USB writer)",
+   "category": "System and hardware",
+   "source": "flathub",
+   "id": "io.gitlab.adhami3310.Impression",
+   "verified": true
+  },
+  {
+   "name": "Ventoy",
+   "category": "System and hardware",
+   "source": "aur",
+   "id": "ventoy-bin",
+   "verified": true
+  },
+  {
+   "name": "Flameshot",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "flameshot",
+   "verified": true
+  },
+  {
+   "name": "Variety",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "variety",
+   "verified": true
+  },
+  {
+   "name": "PeaZip",
+   "category": "System and hardware",
+   "source": "flathub",
+   "id": "io.github.peazip.PeaZip",
+   "verified": true
+  },
+  {
+   "name": "7-Zip",
+   "category": "System and hardware",
+   "source": "arch",
+   "id": "7zip",
+   "verified": true
+  },
+  {
+   "name": "GNOME Boxes",
+   "category": "Virtual machines",
+   "source": "arch",
+   "id": "gnome-boxes",
+   "verified": true
+  },
+  {
+   "name": "virt-manager",
+   "category": "Virtual machines",
+   "source": "arch",
+   "id": "virt-manager",
+   "verified": true
+  },
+  {
+   "name": "VirtualBox",
+   "category": "Virtual machines",
+   "source": "arch",
+   "id": "virtualbox",
+   "verified": true
+  },
+  {
+   "name": "CachyOS gaming bundle",
+   "category": "CachyOS repo tools",
+   "source": "cachyos",
+   "id": "cachyos-gaming-meta",
+   "verified": true,
+   "note": "Proton, Wine and the 32-bit libraries games need",
+   "verified_note": "pacman -Si in the cachyos repo, 2026-12-14"
+  },
+  {
+   "name": "CachyOS gaming apps",
+   "category": "CachyOS repo tools",
+   "source": "cachyos",
+   "id": "cachyos-gaming-applications",
+   "verified": true,
+   "note": "Steam, Heroic, Lutris, gamescope and MangoHud together",
+   "verified_note": "pacman -Si in the cachyos repo, 2026-12-14"
+  },
+  {
+   "name": "CachyOS Kernel Manager",
+   "category": "CachyOS repo tools",
+   "source": "cachyos",
+   "id": "cachyos-kernel-manager",
+   "verified": true,
+   "note": "Uses Qt",
+   "verified_note": "pacman -Si in the cachyos repo, 2026-12-14"
+  },
+  {
+   "name": "CachyOS scheduler manager",
+   "category": "CachyOS repo tools",
+   "source": "cachyos",
+   "id": "scx-manager",
+   "verified": true,
+   "note": "Uses Qt",
+   "verified_note": "pacman -Si in the cachyos repo, 2026-12-14"
+  }
+ ]
+}

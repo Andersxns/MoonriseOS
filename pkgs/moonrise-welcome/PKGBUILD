@@ -1,0 +1,18 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+# moonrise-sources: apps/moonrise-apps
+pkgname=moonrise-welcome
+pkgver=0.1
+pkgrel=4
+pkgdesc='MoonriseOS Welcome: first-login questions and suggested apps'
+arch=('any')
+license=('MIT')
+depends=('moonrise-app-library')
+source=()
+
+package() {
+    local src="${startdir}/../../apps/moonrise-apps"
+    install -Dm755 "${src}/moonrise-welcome" "${pkgdir}/usr/bin/moonrise-welcome"
+    install -Dm644 "${src}/data/org.moonrise.Welcome.desktop" "${pkgdir}/usr/share/applications/org.moonrise.Welcome.desktop"
+    install -Dm644 "${src}/data/moonrise-welcome-autostart.desktop" "${pkgdir}/etc/xdg/autostart/moonrise-welcome.desktop"
+}

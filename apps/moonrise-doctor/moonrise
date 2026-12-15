@@ -1,0 +1,714 @@
+#!/usr/bin/python3 -I
+"""moonrise: the MoonriseOS Doctor (brief section 13).
+
+  moonrise report [--out DIR] [--print]   redacted Markdown + JSON system report
+  moonrise changes [--limit N]            what was changed, when, by what, how to undo
+  moonrise check TOPIC                    wifi, bluetooth, audio, graphics, boot, updates, printing
+  moonrise snapshot [DESCRIPTION]         take a snapshot of the system now
+  moonrise undo                           go back to an earlier snapshot (guided)
+
+Nothing is ever sent anywhere. The report is written to a file for you to read
+first; personal details are replaced by placeholders such as [user].
+"""
+import datetime
+import glob
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+VERSION = "0.1"
+CHANGES_LOG = "/var/log/moonrise/changes.jsonl"
+SB_VAR = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+ENV = {"PATH": "/usr/bin", "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"}
+
+
+def boot_menu_kernels(conf):
+    """Kernel names that have a main (not snapshot) entry in limine.conf. Entries
+    are found by their "kernel-id=" comment, so renamed entries still count
+    ("Standard kernel" is linux-cachyos); old "//NAME" entries count too."""
+    ids, depth = set(), 0
+    for line in conf.splitlines():
+        s = line.strip()
+        m = re.match(r"/+", s)
+        if m:
+            depth = len(m.group(0))
+            if depth == 2:
+                ids.add(s[2:].lstrip("+").strip())
+            continue
+        k = re.search(r"\bkernel-id=(\S+)", s)
+        if k and depth == 2:
+            ids.add(k.group(1))
+    return ids
+
+
+def run(cmd, timeout=20, user_env=False):
+    """Run a command; return (rc, text). Never raises."""
+    env = dict(os.environ) if user_env else dict(ENV, HOME=os.environ.get("HOME", "/"))
+    if not user_env:
+        for k in ("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY"):
+            if k in os.environ:
+                env[k] = os.environ[k]
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, errors="replace")
+        return p.returncode, (p.stdout + p.stderr).rstrip()
+    except FileNotFoundError:
+        return 127, f"({cmd[0]} is not installed)"
+    except subprocess.TimeoutExpired:
+        return 124, f"({cmd[0]} took longer than {timeout} s)"
+
+
+def read(path, default=""):
+    try:
+        with open(path, errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+# ---------------------------------------------------------------- redaction
+
+MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
+IPV4_RE = re.compile(r"\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:/\d{1,2})?\b")
+# At least four groups, or a "::" between hex groups, so times (12:30:45) and
+# PCI IDs (8086:4e61) are left alone.
+IPV6_RE = re.compile(
+    r"(?<![\w:])(?:(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}"
+    r"|[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?)(?:/\d{1,3})?(?![\w:])")
+EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
+TOKEN_RES = [
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"\b[0-9a-fA-F]{32,}\b"),  # machine IDs, boot IDs, long keys
+]
+SECRET_KV_RE = re.compile(
+    r"(?i)\b(password|passwd|passphrase|psk|secret|token|api[_-]?key|access[_-]?key|auth|cookie|session)"
+    r"(\s*[=:]\s*|\s+)(\"[^\"]*\"|'[^']*'|\S+)")
+HOME_RE = re.compile(r"/home/[^/\s'\"]+")
+# lsusb -v writes "iSerial   3 ABC123": the string index comes before the serial.
+SERIAL_KV_RE = re.compile(r"(?i)\b(serial(?:[ _-]?number)?|iSerial|ID_SERIAL(?:_SHORT)?|SerialNumber)(\s*[=:]?\s*(?:\d+\s+(?=\S))?)(\S+)")
+
+
+def personal_words():
+    """Things to hide that only this machine knows: user names, host name,
+    Wi-Fi names, serial numbers and the machine ID."""
+    words = {}
+    for line in read("/etc/passwd").splitlines():
+        f = line.split(":")
+        if len(f) > 5 and f[2].isdigit() and 1000 <= int(f[2]) < 60000:
+            words[f[0]] = "[user]"
+            if f[4].split(",")[0].strip():
+                words[f[4].split(",")[0].strip()] = "[user]"
+    for name in (os.environ.get("USER", ""), os.environ.get("SUDO_USER", "")):
+        if name and name != "root":
+            words[name] = "[user]"
+    for h in {socket.gethostname(), read("/etc/hostname")}:
+        if h and h not in ("localhost", "archiso", "moonrise"):
+            words[h] = "[hostname]"
+    rc, out = run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"])
+    if rc == 0:
+        for line in out.splitlines():
+            name, _, kind = line.rpartition(":")
+            if "wireless" in kind and name:
+                words[name.replace("\\:", ":")] = "[wifi-name]"
+    rc, out = run(["nmcli", "-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "no"])
+    if rc == 0:
+        for ssid in out.splitlines():
+            if ssid.strip():
+                words[ssid.replace("\\:", ":")] = "[wifi-name]"
+    for p in glob.glob("/sys/class/dmi/id/*serial*") + glob.glob("/sys/class/dmi/id/product_uuid"):
+        v = read(p)
+        if len(v) >= 4 and v.lower() not in ("to be filled by o.e.m.", "default string", "none", "0"):
+            words[v] = "[serial]"
+    rc, out = run(["lsblk", "-dno", "SERIAL,WWN"])
+    for v in out.split():
+        if len(v) >= 4:
+            words[v] = "[serial]"
+    mid = read("/etc/machine-id")
+    if mid:
+        words[mid] = "[machine-id]"
+    # Longest first so "Home Wi-Fi 5G" goes before "Home Wi-Fi".
+    return dict(sorted(((k, v) for k, v in words.items() if len(k) >= 2), key=lambda kv: -len(kv[0])))
+
+
+def redact(text, words):
+    if not text:
+        return text
+    text = SECRET_KV_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}[secret]", text)
+    text = SERIAL_KV_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}[serial]", text)
+    for word, label in words.items():
+        # Host names are matched as whole words only, so a host called
+        # "cachyos" does not eat kernel versions such as 7.3.7-2-cachyos.
+        # User names and the rest also match inside paths such as
+        # /run/user/1000/psd/NAME-firefox.
+        edge = r"[\w-]" if label == "[hostname]" else r"[A-Za-z0-9]"
+        text = re.sub(rf"(?<!{edge})" + re.escape(word) + rf"(?!{edge})", label, text)
+    text = HOME_RE.sub("/home/[user]", text)
+    for r in TOKEN_RES:
+        text = r.sub("[token]", text)
+    text = EMAIL_RE.sub("[email]", text)
+    text = MAC_RE.sub("[mac]", text)
+    text = IPV6_RE.sub("[ip]", text)
+    text = IPV4_RE.sub(lambda m: m.group(0) if m.group(0).startswith(("127.", "0.0.0.0")) else "[ip]", text)
+    return text
+
+
+# ---------------------------------------------------------------- report
+
+def boot_mode():
+    return "UEFI" if os.path.isdir("/sys/firmware/efi") else "BIOS (legacy)"
+
+
+def secure_boot():
+    if not os.path.isdir("/sys/firmware/efi"):
+        return "not available (BIOS boot)"
+    try:
+        with open(SB_VAR, "rb") as f:
+            data = f.read()
+        return "on" if data[-1:] == b"\x01" else "off"
+    except OSError:
+        return "unknown (no SecureBoot variable)"
+
+
+def os_release():
+    d = {}
+    for line in read("/etc/os-release").splitlines():
+        k, _, v = line.partition("=")
+        d[k] = v.strip('"')
+    return d
+
+
+def report_sections():
+    """(title, command or None, text) for each part of the report."""
+    osr = os_release()
+    rc, moon = run(["pacman", "-Q"])
+    moon = "\n".join(l for l in moon.splitlines() if l.startswith("moonrise-"))
+    dmi = {k: read(f"/sys/class/dmi/id/{k}") for k in ("sys_vendor", "product_name", "product_version", "board_name", "bios_version", "bios_date")}
+    cpu = next((l.split(":", 1)[1].strip() for l in read("/proc/cpuinfo").splitlines() if l.startswith("model name")), "unknown")
+    mem = next((l.split(":", 1)[1].strip() for l in read("/proc/meminfo").splitlines() if l.startswith("MemTotal")), "unknown")
+    summary = "\n".join([
+        f"System: {osr.get('PRETTY_NAME', '?')} (image {osr.get('IMAGE_VERSION', 'unknown')}), Moonrise Doctor {VERSION}",
+        f"Computer: {dmi['sys_vendor']} {dmi['product_name']} {dmi['product_version']} (board {dmi['board_name']}, firmware {dmi['bios_version']} {dmi['bios_date']})",
+        f"CPU: {cpu}", f"Memory: {mem}",
+        f"Kernel: {os.uname().release}",
+        f"Boot mode: {boot_mode()}", f"Secure Boot: {secure_boot()}",
+        f"Session: {os.environ.get('XDG_SESSION_TYPE', 'none')} {os.environ.get('XDG_CURRENT_DESKTOP', '')}".rstrip(),
+        "Moonrise packages:", moon or "(none)",
+    ])
+    out = [("Summary", None, summary)]
+    cmds = [
+        ("Kernel command line", ["cat", "/proc/cmdline"]),
+        ("PCI devices and drivers", ["lspci", "-nnk"]),
+        ("USB devices", ["lsusb"]),
+        ("Disks", ["lsblk", "-o", "NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS"]),
+        ("Space", ["df", "-h", "-x", "tmpfs", "-x", "devtmpfs", "-x", "efivarfs"]),
+        ("Network devices", ["ip", "-br", "link"]),
+        ("Network addresses", ["ip", "-br", "addr"]),
+        ("NetworkManager", ["nmcli", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"]),
+        ("Radio switches", ["rfkill", "list"]),
+        ("Failed services", ["systemctl", "--failed", "--no-legend"]),
+        ("Failed user services", ["systemctl", "--user", "--failed", "--no-legend"]),
+        ("Errors from this boot", ["journalctl", "-b", "0", "-p", "err", "--no-pager", "-q", "-n", "150"]),
+        ("Errors from the previous boot", ["journalctl", "-b", "-1", "-p", "err", "--no-pager", "-q", "-n", "100"]),
+        ("Flatpak apps", ["flatpak", "list", "--app", "--columns=application,version,origin"]),
+        ("Snapshots", ["snapper", "--no-headers", "-c", "root", "list"]),
+    ]
+    for title, cmd in cmds:
+        rc, text = run(cmd)
+        if title == "Snapshots" and rc != 0:
+            text += "\n(Listing snapshots needs administrator rights: run `sudo moonrise report` to include them.)"
+        out.append((title, " ".join(cmd), text or "(nothing)"))
+    log = read("/var/log/pacman.log").splitlines()
+    changes = [l for l in log if re.search(r"\[ALPM\] (installed|upgraded|removed|downgraded) ", l)][-60:]
+    out.append(("Recent package changes", "/var/log/pacman.log (last 60)", "\n".join(changes) or "(none)"))
+    rc, fh = run(["flatpak", "history", "--columns=time,change,application"])
+    out.append(("Recent Flatpak changes", "flatpak history (last 30)", "\n".join(fh.splitlines()[-30:]) or "(none)"))
+    mc = load_changes()[-30:]
+    out.append(("Moonrise change journal", CHANGES_LOG + " (last 30)", "\n".join(format_change(c) for c in mc) or "(empty)"))
+    return out
+
+
+def cmd_report(args):
+    out_dir = os.path.expanduser("~")
+    to_stdout = False
+    i = 0
+    while i < len(args):
+        if args[i] == "--out" and i + 1 < len(args):
+            out_dir = args[i + 1]
+            i += 2
+        elif args[i] == "--print":
+            to_stdout = True
+            i += 1
+        else:
+            return usage(f"unknown option {args[i]}")
+    words = personal_words()
+    sections = [(t, c, redact(x, words)) for t, c, x in report_sections()]
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
+    md = [f"# MoonriseOS system report ({stamp})", "",
+          "Personal details (user and computer names, network addresses, Wi-Fi names, serial numbers, "
+          "tokens, home folders) are replaced by placeholders such as [user]. "
+          "Read it before sharing it. Nothing was sent anywhere.", ""]
+    for title, cmd, text in sections:
+        md += [f"## {title}", ""]
+        if cmd:
+            md += [f"`{cmd}`", ""]
+        md += ["```", text, "```", ""]
+    md_text = "\n".join(md)
+    if to_stdout:
+        print(md_text)
+        return 0
+    os.makedirs(out_dir, exist_ok=True)
+    base = os.path.join(out_dir, f"moonrise-report-{stamp}")
+    with open(base + ".md", "w") as f:
+        f.write(md_text)
+    with open(base + ".json", "w") as f:
+        json.dump({"moonrise_doctor": VERSION, "created": stamp, "redacted": True,
+                   "sections": [{"title": t, "command": c, "output": x} for t, c, x in sections]}, f, indent=1)
+    print(f"Report saved:\n  {base}.md\n  {base}.json")
+    print("Personal details are replaced by placeholders. Please read it before you share it. Nothing was sent anywhere.")
+    return 0
+
+
+# ---------------------------------------------------------------- changes
+
+def load_changes():
+    out = []
+    for line in read(CHANGES_LOG).splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def format_change(c):
+    return f"{c.get('time', '?')}  {c.get('tool', '?')}: {c.get('what', '?')}  (undo: {c.get('undo', 'not recorded')})"
+
+
+def cmd_changes(args):
+    limit = 40
+    if args[:1] == ["--limit"] and len(args) == 2 and args[1].isdigit():
+        limit = int(args[1])
+    elif args:
+        return usage("usage: moonrise changes [--limit N]")
+    items = load_changes()
+    if not items:
+        print("No changes recorded yet.")
+        return 0
+    for c in items[-limit:]:
+        print(format_change(c))
+    return 0
+
+
+# ---------------------------------------------------------------- checks
+
+class Check:
+    def __init__(self, title):
+        self.title, self.problems = title, 0
+        print(f"{title}\n")
+
+    def ok(self, msg):
+        print(f"  OK       {msg}")
+
+    def info(self, msg):
+        print(f"  INFO     {msg}")
+
+    def bad(self, msg, fix=None):
+        self.problems += 1
+        print(f"  PROBLEM  {msg}")
+        if fix:
+            print(f"           What to do: {fix}")
+
+    def done(self):
+        print()
+        print("Result: no problems found." if not self.problems else f"Result: {self.problems} problem(s) found (see above).")
+        return 1 if self.problems else 0
+
+
+def active(unit, user=False):
+    rc, out = run(["systemctl"] + (["--user"] if user else []) + ["is-active", unit])
+    return out.strip() == "active"
+
+
+def enabled(unit):
+    rc, out = run(["systemctl", "is-enabled", unit])
+    return out.strip() in ("enabled", "static", "alias", "indirect")
+
+
+def rfkill(kind):
+    """(soft, hard) blocked for any radio of this type, or None."""
+    found = None
+    for d in glob.glob("/sys/class/rfkill/rfkill*"):
+        if read(f"{d}/type") == kind:
+            soft, hard = read(f"{d}/soft") == "1", read(f"{d}/hard") == "1"
+            found = (soft or (found or (False, False))[0], hard or (found or (False, False))[1])
+    return found
+
+
+def pci_devices(class_prefixes):
+    """[(slot, description, driver or None)] from lspci -Dnnk."""
+    rc, out = run(["lspci", "-Dnnk"])
+    devs, cur = [], None
+    for line in out.splitlines():
+        if line and not line[0].isspace():
+            m = re.search(r"\[([0-9a-f]{4})\]", line)
+            cls = m.group(1) if m else ""
+            cur = [line.split(" ", 1)[0], line.split(" ", 1)[1] if " " in line else line, None] if cls.startswith(class_prefixes) else None
+            if cur:
+                devs.append(cur)
+        elif cur and "Kernel driver in use:" in line:
+            cur[2] = line.split(":", 1)[1].strip()
+    return [tuple(d) for d in devs]
+
+
+def check_wifi():
+    c = Check("Wi-Fi")
+    ifaces = [os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/wireless")]
+    chips = pci_devices(("0280",))
+    if not ifaces:
+        for slot, desc, drv in chips:
+            if not drv:
+                c.bad(f"Wi-Fi chip without a driver: {desc}",
+                      "this chip may need a newer kernel or firmware. Run `moonrise report` and search for the ID in [brackets].")
+        if not chips:
+            c.bad("no Wi-Fi device found", "check that Wi-Fi is not switched off in the firmware settings, or plug in a USB Wi-Fi adapter.")
+        elif all(d for _, _, d in chips):
+            c.bad("a Wi-Fi driver is loaded but created no network device", "run `moonrise report` and look at 'Errors from this boot'.")
+        return c.done()
+    for i in ifaces:
+        drv = os.path.basename(os.path.realpath(f"/sys/class/net/{i}/device/driver"))
+        c.ok(f"Wi-Fi device {i} (driver {drv})")
+    rf = rfkill("wlan")
+    if rf and rf[1]:
+        c.bad("Wi-Fi is switched off by a hardware switch or key", "press the Wi-Fi or aeroplane key, or check the firmware settings.")
+    elif rf and rf[0]:
+        c.bad("Wi-Fi is switched off (aeroplane mode or Wi-Fi off)", "turn Wi-Fi on in the top-right menu or in Settings → Wi-Fi.")
+    else:
+        c.ok("Wi-Fi radio is on")
+    if active("NetworkManager.service"):
+        c.ok("NetworkManager is running")
+    else:
+        c.bad("NetworkManager is not running", "run `sudo systemctl enable --now NetworkManager`.")
+    rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
+    states = {l.split(":")[0]: l.split(":")[-1] for l in out.splitlines() if ":wifi:" in l}
+    if any(s.startswith("connected") for s in states.values()):
+        c.ok("connected to a Wi-Fi network")
+    else:
+        c.info("not connected to a Wi-Fi network. Pick one in the top-right menu.")
+    return c.done()
+
+
+def check_bluetooth():
+    c = Check("Bluetooth")
+    if not glob.glob("/sys/class/bluetooth/hci*"):
+        c.bad("no Bluetooth adapter found", "check that Bluetooth is on in the firmware settings. Some USB adapters need firmware from linux-firmware.")
+        return c.done()
+    c.ok("Bluetooth adapter found")
+    rf = rfkill("bluetooth")
+    if rf and rf[1]:
+        c.bad("Bluetooth is switched off by a hardware switch or key", "press the aeroplane key or check the firmware settings.")
+    elif rf and rf[0]:
+        c.bad("Bluetooth is switched off", "turn it on in Settings → Bluetooth.")
+    if active("bluetooth.service"):
+        c.ok("Bluetooth service is running")
+    else:
+        c.bad("Bluetooth service is not running", "run `sudo systemctl enable --now bluetooth`.")
+        return c.done()
+    rc, out = run(["bluetoothctl", "--timeout", "3", "show"], timeout=8)
+    if "Powered: yes" in out:
+        c.ok("adapter is powered on")
+    elif rc == 0:
+        c.bad("adapter is powered off", "turn Bluetooth on in Settings → Bluetooth.")
+    return c.done()
+
+
+def check_audio():
+    c = Check("Sound")
+    for u in ("pipewire.service", "pipewire-pulse.service", "wireplumber.service"):
+        if active(u, user=True):
+            c.ok(f"{u.split('.')[0]} is running")
+        else:
+            c.bad(f"{u.split('.')[0]} is not running", f"run `systemctl --user restart {u}` (no sudo), then log out and in.")
+    cards = [l for l in read("/proc/asound/cards").splitlines() if re.match(r"\s*\d+ \[", l)]
+    if cards:
+        c.ok(f"{len(cards)} sound card(s) found by the kernel")
+    else:
+        c.bad("the kernel found no sound card",
+              "many Intel laptops need `sof-firmware`; run `moonrise report` and look at 'Errors from this boot'.")
+    rc, out = run(["wpctl", "status"], user_env=True)
+    sinks = re.search(r"Sinks:\n(.*?)\n\s*│?\s*\n", out, re.S)
+    if rc == 0 and sinks and re.search(r"\d+\.", sinks.group(1)):
+        c.ok("at least one output (speakers or headphones) is available")
+    elif rc == 0:
+        c.bad("no audio output available", "check the cable, or choose an output in Settings → Sound.")
+    rc, vol = run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], user_env=True)
+    if "MUTED" in vol:
+        c.bad("the main output is muted", "unmute it in the top-right menu or with the mute key.")
+    elif rc == 0:
+        c.ok(f"main output {vol.lower()}")
+    return c.done()
+
+
+def check_graphics():
+    c = Check("Graphics")
+    gpus = pci_devices(("0300", "0302", "0380"))
+    if not gpus:
+        c.bad("no graphics device found")
+    for slot, desc, drv in gpus:
+        if drv in ("i915", "xe", "amdgpu", "nvidia", "nouveau", "radeon", "virtio-pci", "virtio_gpu", "bochs-drm", "qxl"):
+            c.ok(f"{desc} uses driver {drv}")
+        elif drv:
+            c.info(f"{desc} uses driver {drv}")
+        else:
+            c.bad(f"{desc} has no driver", "graphics run on the slow fallback; run `moonrise report`.")
+        if "[10de:" in desc and drv == "nouveau":
+            c.info("NVIDIA card with the open-source nouveau driver: games run better with NVIDIA's driver (App Library will offer it later).")
+    if glob.glob("/dev/dri/renderD*"):
+        c.ok("hardware acceleration device present (/dev/dri)")
+    else:
+        c.bad("no hardware acceleration device (/dev/dri/renderD*)", "the desktop is drawn by the processor; run `moonrise report`.")
+    st = os.environ.get("XDG_SESSION_TYPE", "")
+    c.info(f"session type: {st or 'unknown (not run from the desktop)'}")
+    icds = [os.path.basename(p) for p in glob.glob("/usr/share/vulkan/icd.d/*.json")]
+    c.info("Vulkan drivers: " + (", ".join(sorted(icds)) or "none"))
+    return c.done()
+
+
+def check_boot():
+    c = Check("Boot")
+    c.info(f"boot mode: {boot_mode()}; Secure Boot: {secure_boot()}")
+    rel = os.uname().release
+    if os.path.isdir(f"/usr/lib/modules/{rel}"):
+        c.ok(f"running kernel {rel} is installed")
+    else:
+        c.bad(f"running kernel {rel} has been replaced by an update", "restart the computer to use the updated kernel.")
+    if os.path.ismount("/boot"):
+        st = os.statvfs("/boot")
+        free = st.f_bavail * st.f_frsize // (1024 * 1024)
+        if free < 100:
+            c.bad(f"only {free} MB free on the boot partition", "a kernel update may fail; remove old boot entries or snapshots (cleanup).")
+        else:
+            c.ok(f"{free} MB free on the boot partition")
+    else:
+        c.bad("/boot is not mounted", "kernel updates cannot reach the boot partition; run `moonrise report`.")
+    if os.access("/boot", os.R_OK | os.X_OK):
+        conf = read("/boot/limine.conf")
+        kernels = sorted({read(p) for p in glob.glob("/usr/lib/modules/*/pkgbase") if read(p)})
+        for k in kernels:
+            if k in boot_menu_kernels(conf):
+                c.ok(f"boot menu has {k}")
+            else:
+                c.bad(f"boot menu has no entry for {k}", "run `sudo limine-update`.")
+    else:
+        c.info("boot menu not checked (needs administrator rights: `sudo moonrise check boot`)")
+    rc, out = run(["systemctl", "--failed", "--no-legend"])
+    n = len([l for l in out.splitlines() if l.strip()])
+    if n:
+        c.bad(f"{n} service(s) failed during start-up", "run `systemctl --failed` to see which.")
+    else:
+        c.ok("no failed services")
+    return c.done()
+
+
+def check_updates():
+    c = Check("Updates")
+    if os.path.exists("/var/lib/pacman/db.lck") and run(["pgrep", "-x", "pacman"])[0] != 0:
+        c.bad("the package database is locked but no update is running",
+              "this happens after a crash or a rollback. If no update window is open: `sudo rm /var/lib/pacman/db.lck`.")
+    else:
+        c.ok("package database not locked")
+    rc, out = run(["checkupdates"], timeout=90)
+    if rc == 0:
+        c.info(f"{len(out.splitlines())} system update(s) available")
+    elif rc == 2:
+        c.ok("system is up to date")
+    else:
+        c.info("could not check for updates (offline?)")
+    rc, out = run(["find", "/etc", "-name", "*.pacnew", "-o", "-name", "*.pacsave"])
+    found = [l for l in out.splitlines() if l.startswith("/etc/")]
+    if found:
+        c.bad(f"{len(found)} configuration file(s) need a decision: " + ", ".join(found),
+              "an update brought a new version of these files; compare them with `sudo pacdiff`.")
+    else:
+        c.ok("no .pacnew files waiting")
+    st = os.statvfs("/")
+    free = st.f_bavail * st.f_frsize // (1024 ** 3)
+    (c.ok if free >= 5 else c.bad)(f"{free} GB free on the system disk", *([] if free >= 5 else ["free some space before updating (cleanup)."]))
+    if os.path.ismount("/boot"):
+        st = os.statvfs("/boot")
+        free = st.f_bavail * st.f_frsize // (1024 * 1024)
+        (c.ok if free >= 100 else c.bad)(f"{free} MB free on the boot partition", *([] if free >= 100 else ["a kernel update needs about 100 MB there."]))
+    return c.done()
+
+
+def check_printing():
+    c = Check("Printing and scanning")
+    for unit, what in (("cups.socket", "printing service (CUPS)"), ("avahi-daemon.service", "network discovery (Avahi)")):
+        if enabled(unit) or active(unit):
+            c.ok(f"{what} is on")
+        else:
+            c.bad(f"{what} is off", f"run `sudo systemctl enable --now {unit}`.")
+    if re.search(r"^hosts:.*mdns_minimal", read("/etc/nsswitch.conf"), re.M):
+        c.ok("printer names ending in .local can be found")
+    else:
+        c.bad("printer names ending in .local cannot be found", "add `mdns_minimal [NOTFOUND=return]` before `resolve` on the hosts line of /etc/nsswitch.conf.")
+    if active("firewalld.service"):
+        rc, zone = run(["firewall-cmd", "--get-default-zone"])
+        rc, svcs = run(["firewall-cmd", "--list-services"])
+        if rc == 0:
+            missing = [s for s in ("mdns", "ipp-client") if s not in svcs.split()]
+            if missing:
+                c.bad(f"firewall zone {zone} blocks " + ", ".join(missing), "printers may not be found; allow them in the firewall settings.")
+            else:
+                c.ok(f"firewall (zone {zone}) lets printers be found")
+    rc, out = run(["lpstat", "-e"])
+    if rc == 127:
+        c.bad("CUPS printing tools are not installed", "install `cups` with App Library or `sudo pacman -S cups`.")
+        return c.done()
+    printers = [l for l in out.splitlines() if l.strip()]
+    c.info(f"{len(printers)} printer(s) known" + (": " + ", ".join(printers) if printers else ". Add one in Settings → Printers."))
+    return c.done()
+
+
+CHECKS = {"wifi": check_wifi, "bluetooth": check_bluetooth, "audio": check_audio, "sound": check_audio,
+          "graphics": check_graphics, "boot": check_boot, "updates": check_updates, "printing": check_printing}
+
+
+def cmd_check(args):
+    if len(args) != 1 or args[0] not in CHECKS:
+        return usage("usage: moonrise check wifi|bluetooth|audio|graphics|boot|updates|printing")
+    return CHECKS[args[0]]()
+
+
+# ---------------------------------------------------------------- snapshots
+
+def need_root(args):
+    if os.geteuid() != 0:
+        os.execv("/usr/bin/sudo", ["sudo", "--", "/usr/bin/moonrise"] + args)
+
+
+def root_is_btrfs():
+    rc, out = run(["findmnt", "-no", "FSTYPE", "/"])
+    return out.strip() in ("btrfs", "overlay")
+
+
+def log_change(tool, what, undo):
+    os.makedirs(os.path.dirname(CHANGES_LOG), exist_ok=True)
+    with open(CHANGES_LOG, "a") as f:
+        f.write(json.dumps({"time": datetime.datetime.now().isoformat(timespec="seconds"),
+                            "tool": tool, "what": what, "undo": undo}) + "\n")
+
+
+def cmd_snapshot(args):
+    if not root_is_btrfs() or not os.path.exists("/etc/snapper/configs/root"):
+        print("Snapshots need the Btrfs file system (the installer's default). This system has none.")
+        return 1
+    if args and args[0].startswith("-"):
+        if args[0] in ("-h", "--help"):
+            print('usage: moonrise snapshot ["what you are about to do"]')
+            return 0
+        return usage(f"unknown option {args[0]}")
+    need_root(["snapshot"] + args)
+    desc = " ".join(args).strip() or "taken with moonrise snapshot"
+    desc = re.sub(r"[^\w .,:()+-]", "", desc)[:80]
+    # Cleanup algorithm "number" (kept with the rest, newest 10); marked important.
+    # Through snapperd (no --no-dbus): only then do snapper's plugins run, and
+    # limine-snapper-sync's plugin is what adds the boot menu entry.
+    rc, out = run(["snapper", "-c", "root", "create", "-t", "single", "-c", "number",
+                   "-u", "important=yes", "-p", "-d", desc])
+    if rc != 0:
+        print(f"Could not take a snapshot: {out}")
+        return 1
+    num = out.strip()
+    log_change("moonrise snapshot", f"snapshot {num}: {desc}", f"moonrise undo (pick snapshot {num})")
+    print(f"Snapshot {num} taken: {desc}")
+    # The boot menu entry is added by limine-snapper-sync in the background.
+    # Check instead of promising it.
+    listed = False
+    for _ in range(10):
+        time.sleep(2)
+        rc, out = run(["limine-snapper-list"], timeout=30)
+        if rc == 0 and re.search(rf"(?<!\d){num}(?!\d)", out):
+            listed = True
+            break
+    if listed:
+        print("It is in the boot menu under Snapshots.")
+    else:
+        print("It is not in the boot menu yet. It is still a normal snapshot (snapper list shows it); "
+              "the boot menu gets it at the next sync, usually after the next update.")
+    return 0
+
+
+def booted_snapshot():
+    m = re.search(r"\.snapshots/(\d+)/snapshot", read("/proc/cmdline"))
+    return m.group(1) if m else None
+
+
+def cmd_undo(args):
+    if args in (["-h"], ["--help"]):
+        print("usage: moonrise undo   (explains how to go back to a snapshot, step by step)")
+        return 0
+    if args:
+        return usage("usage: moonrise undo")
+    if not root_is_btrfs() or not os.path.exists("/etc/snapper/configs/root"):
+        print("Undo uses snapshots, which need the Btrfs file system (the installer's default). This system has none.")
+        return 1
+    snap = booted_snapshot()
+    if snap is None:
+        need_root(["undo"])
+        rc, out = run(["snapper", "--no-dbus", "-c", "root", "list", "--columns", "number,date,description"])
+        print("Snapshots of this system (newest last):\n")
+        print("\n".join(out.splitlines()[-15:]))
+        print("""
+To go back to one of them:
+  1. Restart the computer.
+  2. In the boot menu, open "Snapshots" and pick the one from before the problem
+     (each update makes a "pre" snapshot just before it starts).
+  3. When it has started and works, open a terminal and run `moonrise undo` again.
+     It will make that snapshot your normal system. Your current system is kept
+     as a snapshot too, so this can be undone.
+Your files in /home are not changed by any of this.""")
+        return 0
+    need_root(["undo"])
+    print(f"You started snapshot {snap}. Making it your normal system.\n"
+          "The restore tool asks a few questions: answer r (restore), give a short note, then Y to restart.\n")
+    log_change("moonrise undo", f"restore started from snapshot {snap}", "restart, pick the snapshot named 'before restore' and run moonrise undo")
+    tool = shutil.which("limine-snapper-restore", path="/usr/bin")
+    if not tool:
+        print("limine-snapper-restore is missing; cannot restore.")
+        return 1
+    os.execv(tool, [tool])
+
+
+# ---------------------------------------------------------------- main
+
+def usage(msg=None):
+    if msg:
+        print(msg, file=sys.stderr)
+    else:
+        print(__doc__.strip())
+    return 2
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        return usage()
+    if argv[0] in ("--version", "version"):
+        print(f"moonrise {VERSION}")
+        return 0
+    cmds = {"report": cmd_report, "changes": cmd_changes, "check": cmd_check, "snapshot": cmd_snapshot, "undo": cmd_undo}
+    if argv[0] not in cmds:
+        return usage(f"unknown command: {argv[0]}\n\n{__doc__.strip()}")
+    return cmds[argv[0]](argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,27 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+# moonrise-sources: apps/moonrise-apps data/app-catalogue.json branding/logo
+pkgname=moonrise-app-library
+pkgver=0.1
+pkgrel=5
+pkgdesc='MoonriseOS App Library: install and remove apps from a checked catalogue (Arch, CachyOS, Flathub, opt-in AUR)'
+arch=('any')
+license=('MIT')
+depends=('python' 'python-gobject' 'gtk4' 'libadwaita' 'polkit' 'flatpak' 'pacman')
+source=()
+
+package() {
+    local src="${startdir}/../../apps/moonrise-apps" top="${startdir}/../.."
+    install -Dm644 -t "${pkgdir}/usr/lib/moonrise/python/moonrise_apps" "${src}"/moonrise_apps/*.py
+    install -Dm755 "${src}/moonrise-app-library" "${pkgdir}/usr/bin/moonrise-app-library"
+    install -Dm755 "${src}/moonrise-app-helper" "${pkgdir}/usr/lib/moonrise/moonrise-app-helper"
+    install -Dm755 "${src}/moonrise-aur-build" "${pkgdir}/usr/lib/moonrise/moonrise-aur-build"
+    install -Dm644 "${src}/data/org.moonrise.apps.policy" "${pkgdir}/usr/share/polkit-1/actions/org.moonrise.apps.policy"
+    install -Dm644 "${src}/data/org.moonrise.AppLibrary.desktop" "${pkgdir}/usr/share/applications/org.moonrise.AppLibrary.desktop"
+    install -Dm644 "${top}/data/app-catalogue.json" "${pkgdir}/usr/share/moonrise/app-catalogue.json"
+    local s
+    for s in 64 128 256 512; do
+        install -Dm644 "${top}/branding/logo/app-library-${s}.png" \
+            "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/org.moonrise.AppLibrary.png"
+    done
+}

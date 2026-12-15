@@ -1,0 +1,28 @@
+# Maintainer: MoonriseOS
+# shellcheck shell=bash disable=SC2034,SC2154
+pkgname=moonrise-release
+pkgver=1.0
+pkgrel=4
+pkgdesc='MoonriseOS system identity: os-release, console logo and fastfetch look'
+arch=('any')
+license=('MIT')
+depends=('bash' 'filesystem')
+optdepends=('fastfetch: shows the MoonriseOS logo and system summary')
+backup=('etc/xdg/fastfetch/config.jsonc')
+source=('os-release'
+        'moonrise-os-release'
+        '15-moonrise-os-release-save.hook'
+        '15-moonrise-os-release.hook'
+        'fastfetch.jsonc'
+        'moonrise-logo.txt'
+        'moonrise.issue')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+package() {
+    install -Dm644 os-release "${pkgdir}/usr/share/moonrise/os-release"
+    install -Dm755 moonrise-os-release "${pkgdir}/usr/share/libalpm/scripts/moonrise-os-release"
+    install -Dm644 -t "${pkgdir}/usr/share/libalpm/hooks" 15-moonrise-os-release-save.hook 15-moonrise-os-release.hook
+    install -Dm644 fastfetch.jsonc "${pkgdir}/etc/xdg/fastfetch/config.jsonc"
+    install -Dm644 moonrise-logo.txt "${pkgdir}/usr/share/moonrise/fastfetch/moonrise-logo.txt"
+    install -Dm644 moonrise.issue "${pkgdir}/etc/issue.d/10-moonrise.issue"
+}

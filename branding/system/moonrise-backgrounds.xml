@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<!-- Moonrise wallpapers, listed in Settings > Appearance. -->
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Moonrise – Moon at dusk</name>
+    <filename>/usr/share/backgrounds/moonrise/moonrise-moon-dusk.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/moonrise/moonrise-moon-dusk.jpg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#111630</pcolor>
+    <scolor>#111630</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Moonrise – Amethyst</name>
+    <filename>/usr/share/backgrounds/moonrise/moonrise-amethyst.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/moonrise/moonrise-amethyst.jpg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#22224a</pcolor>
+    <scolor>#22224a</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Moonrise – Flow</name>
+    <filename>/usr/share/backgrounds/moonrise/moonrise-flow.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/moonrise/moonrise-flow.jpg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#6a5aa0</pcolor>
+    <scolor>#6a5aa0</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Moonrise – Autumn leaf</name>
+    <filename>/usr/share/backgrounds/moonrise/moonrise-autumn-leaf.jpg</filename>
+    <filename-dark>/usr/share/backgrounds/moonrise/moonrise-autumn-leaf.jpg</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#120d08</pcolor>
+    <scolor>#120d08</scolor>
+  </wallpaper>
+</wallpapers>

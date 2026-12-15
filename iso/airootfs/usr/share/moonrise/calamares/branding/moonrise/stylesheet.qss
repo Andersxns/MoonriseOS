@@ -1,0 +1,88 @@
+/* Moonrise installer: light, roomy content area next to the dark sidebar.
+   Accent: Moonrise teal. Only widget classes and documented object names. */
+
+QWidget {
+    font-family: "Adwaita Sans", "Noto Sans", sans-serif;
+    font-size: 14px;
+    color: #1d2033;
+}
+
+#mainApp, QStackedWidget {
+    background-color: #f6f6fa;
+}
+
+QPushButton {
+    background-color: #ffffff;
+    border: 1px solid #d6d7e3;
+    border-radius: 9px;
+    padding: 8px 20px;
+    min-height: 20px;
+}
+QPushButton:hover {
+    background-color: #eef7f8;
+    border-color: #2bb3c0;
+}
+QPushButton:pressed {
+    background-color: #d7eef1;
+}
+QPushButton:default, QPushButton:focus {
+    border: 2px solid #2bb3c0;
+}
+QPushButton:disabled {
+    color: #a3a6b8;
+    background-color: #f1f1f6;
+    border-color: #e4e5ee;
+}
+
+QLineEdit, QComboBox, QSpinBox {
+    background-color: #ffffff;
+    border: 1px solid #d6d7e3;
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-height: 20px;
+    selection-background-color: #2bb3c0;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
+    border: 2px solid #2bb3c0;
+}
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+
+QListView, QTreeView, QTableView {
+    background-color: #ffffff;
+    border: 1px solid #e1e2ec;
+    border-radius: 10px;
+    padding: 4px;
+    selection-background-color: #2bb3c0;
+    selection-color: #ffffff;
+}
+
+QProgressBar {
+    background-color: #e4e5ee;
+    border: none;
+    border-radius: 6px;
+    min-height: 12px;
+    max-height: 12px;
+    text-align: center;
+    color: transparent;
+}
+QProgressBar::chunk {
+    background-color: #2bb3c0;
+    border-radius: 6px;
+}
+
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 10px;
+}
+QScrollBar::handle:vertical {
+    background: #c9cad8;
+    border-radius: 5px;
+    min-height: 30px;
+}
+QScrollBar::add-line, QScrollBar::sub-line {
+    height: 0px;
+}

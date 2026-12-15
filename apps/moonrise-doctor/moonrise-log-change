@@ -1,0 +1,42 @@
+#!/usr/bin/python3 -I
+"""Writes one line to the Moonrise change journal (/var/log/moonrise/changes.jsonl).
+Called by pacman hooks (package names on stdin):
+  moonrise-log-change pacman install|upgrade|remove
+Root only. Never fails a pacman transaction: errors are printed and ignored."""
+import datetime
+import json
+import os
+import re
+import sys
+
+LOG = "/var/log/moonrise/changes.jsonl"
+NAME_RE = re.compile(r"^[a-z0-9@._+-]+$")
+UNDO = {
+    "install": "sudo pacman -Rns {names}  (or moonrise undo)",
+    "upgrade": "moonrise undo (the snapshot taken just before this update)",
+    "remove": "sudo pacman -S {names}  (or moonrise undo)",
+}
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] != "pacman" or argv[1] not in UNDO or os.geteuid() != 0:
+        print("moonrise-log-change: usage: moonrise-log-change pacman install|upgrade|remove (as root)", file=sys.stderr)
+        return 0
+    names = [n.strip() for n in sys.stdin.read().split() if NAME_RE.match(n.strip())]
+    if not names:
+        return 0
+    shown = " ".join(names[:25]) + (f" and {len(names) - 25} more" if len(names) > 25 else "")
+    what = {"install": "installed", "upgrade": "updated", "remove": "removed"}[argv[1]]
+    entry = {"time": datetime.datetime.now().isoformat(timespec="seconds"), "tool": "pacman",
+             "what": f"{what} {shown}", "undo": UNDO[argv[1]].format(names=" ".join(names[:25]))}
+    try:
+        os.makedirs(os.path.dirname(LOG), mode=0o755, exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError as e:
+        print(f"moonrise-log-change: {e}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
